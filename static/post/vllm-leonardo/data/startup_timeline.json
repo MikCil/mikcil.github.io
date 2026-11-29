@@ -1,0 +1,127 @@
+{
+ "source": "vLLM 0.29.0 logs on Leonardo Booster. Old: production run, server restart of worker 0 (job 59107696, 2026-10-01, venv and weights on $SCRATCH, compile cache hit). New: start-up test (job 63458418, 2026-11-04, venv tar unpacked into /dev/shm, eager weights from $FAST, compile cache miss). Same model and server flags; seconds from the moment the job starts the server.",
+ "model": "Qwen/Qwen3.8-27B, bf16, tensor parallel 2 on 2 x A100 64 GB",
+ "runs": [
+  {
+   "key": "old",
+   "label": "Before",
+   "sublabel": "venv and weights on $SCRATCH (Lustre)",
+   "ready": 1118,
+   "phases": [
+    {
+     "kind": "imports",
+     "start": 0,
+     "end": 243,
+     "name": "API server: Python imports",
+     "log": "(APIServer) INFO 20:10:09 version 0.29.0"
+    },
+    {
+     "kind": "imports",
+     "start": 243,
+     "end": 414,
+     "name": "Engine process: the same imports again",
+     "log": "(EngineCore) INFO 20:13:00 Initializing a V1 LLM engine (v0.29.0)"
+    },
+    {
+     "kind": "imports",
+     "start": 414,
+     "end": 552,
+     "name": "GPU workers start: imports again, NCCL set-up",
+     "log": "(Worker_TP0) INFO 20:15:18 Filesystem type for checkpoints: LUSTRE. Checkpoint size: 51.75 GiB."
+    },
+    {
+     "kind": "weights",
+     "start": 552,
+     "end": 654,
+     "name": "Weights, memory-mapped from $SCRATCH",
+     "log": "(Worker_TP0) INFO 20:17:00 Loading weights took 101.72 seconds"
+    },
+    {
+     "kind": "engine",
+     "start": 654,
+     "end": 1026,
+     "name": "Engine warm-up (compile cache hit: 4 s)",
+     "log": "(EngineCore) INFO 20:23:12 init engine (profile, create kv cache, warmup model) took 370.15 s"
+    },
+    {
+     "kind": "other",
+     "start": 1026,
+     "end": 1118,
+     "name": "API server finishes start-up",
+     "log": "(APIServer) INFO 20:24:44 Route: /v1/chat/completions, Methods: POST"
+    }
+   ]
+  },
+  {
+   "key": "new",
+   "label": "After",
+   "sublabel": "venv unpacked into /dev/shm, weights from $FAST",
+   "ready": 282,
+   "phases": [
+    {
+     "kind": "unpack",
+     "start": 0,
+     "end": 7,
+     "name": "Unpack one 11 GB tar into /dev/shm",
+     "log": "[00:24:18] +7s venv unpacked"
+    },
+    {
+     "kind": "imports",
+     "start": 7,
+     "end": 12,
+     "name": "Import check: torch + vllm in 3 s",
+     "log": "[00:24:22] +11s import done"
+    },
+    {
+     "kind": "imports",
+     "start": 12,
+     "end": 19,
+     "name": "API server: Python imports",
+     "log": "(APIServer) INFO 00:24:30 version 0.29.0"
+    },
+    {
+     "kind": "imports",
+     "start": 19,
+     "end": 32,
+     "name": "Engine process starts",
+     "log": "(EngineCore) INFO 00:24:43 Initializing a V1 LLM engine (v0.29.0)"
+    },
+    {
+     "kind": "imports",
+     "start": 32,
+     "end": 43,
+     "name": "GPU workers start, NCCL set-up",
+     "log": "(Worker_TP0) INFO 00:24:54 Using FlashAttention version 2"
+    },
+    {
+     "kind": "weights",
+     "start": 43,
+     "end": 129,
+     "name": "Weights, read eagerly from $FAST",
+     "log": "(Worker_TP0) INFO 00:26:19 Loading weights took 84.62 seconds"
+    },
+    {
+     "kind": "engine",
+     "start": 129,
+     "end": 180,
+     "name": "torch.compile (cache miss: 50 s)",
+     "log": "(Worker_TP0) INFO 00:27:11 torch.compile took 49.90 s in total"
+    },
+    {
+     "kind": "engine",
+     "start": 180,
+     "end": 275,
+     "name": "Engine warm-up: profiling, KV cache, CUDA graphs",
+     "log": "(EngineCore) INFO 00:28:46 init engine (profile, create kv cache, warmup model) took 146.14 s"
+    },
+    {
+     "kind": "other",
+     "start": 275,
+     "end": 282,
+     "name": "API server finishes start-up",
+     "log": "(APIServer) INFO 00:28:49 Starting vLLM server on http://127.0.0.1:18000"
+    }
+   ]
+  }
+ ]
+}

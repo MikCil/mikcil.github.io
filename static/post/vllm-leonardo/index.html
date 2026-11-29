@@ -1,0 +1,1426 @@
+<!DOCTYPE html><html lang="en" data-theme="light" data-template="article"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/png" href="/post/vllm-leonardo/site/icon-64.png"><link rel="apple-touch-icon" href="/post/vllm-leonardo/site/apple-touch-icon.png"><title>Fast vLLM servers
+on Leonardo | Michele Ciletti</title><meta name="description" content="A practical guide to vLLM on the Leonardo Booster at CINECA: installing the CUDA 12.9 build with pinned dependencies, cutting server start-up from about 18 minutes to under 5 by unpacking the environment into RAM, tested job scripts, an interactive job builder and instructions for coding agents."><link rel="canonical" href="https://mikcil.github.io/post/vllm-leonardo/"><meta property="og:type" content="article"><meta property="og:title" content="Fast vLLM servers
+on Leonardo | Michele Ciletti"><meta property="og:description" content="A practical guide to vLLM on the Leonardo Booster at CINECA: installing the CUDA 12.9 build with pinned dependencies, cutting server start-up from about 18 minutes to under 5 by unpacking the environment into RAM, tested job scripts, an interactive job builder and instructions for coding agents."><meta property="og:url" content="https://mikcil.github.io/post/vllm-leonardo/"><meta property="og:locale" content="en_US"><meta property="og:site_name" content="Fast vLLM servers
+on Leonardo | Michele Ciletti"><meta property="og:image" content="https://mikcil.github.io/post/vllm-leonardo/thumb.auto.jpg?v=3aee283fc4"><meta property="og:image:alt" content="Fast vLLM servers
+on Leonardo | Michele Ciletti"><meta property="article:published_time" content="Nov. 30, 2026"><meta property="article:author" content="Michele Ciletti"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Fast vLLM servers
+on Leonardo | Michele Ciletti"><meta name="twitter:description" content="A practical guide to vLLM on the Leonardo Booster at CINECA: installing the CUDA 12.9 build with pinned dependencies, cutting server start-up from about 18 minutes to under 5 by unpacking the environment into RAM, tested job scripts, an interactive job builder and instructions for coding agents."><meta name="twitter:image" content="https://mikcil.github.io/post/vllm-leonardo/thumb.auto.jpg?v=3aee283fc4"><meta name="twitter:image:alt" content="Fast vLLM servers
+on Leonardo | Michele Ciletti"><script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Fast vLLM servers\non Leonardo | Michele Ciletti","description":"A practical guide to vLLM on the Leonardo Booster at CINECA: installing the CUDA 12.9 build with pinned dependencies, cutting server start-up from about 18 minutes to under 5 by unpacking the environment into RAM, tested job scripts, an interactive job builder and instructions for coding agents.","datePublished":"Nov. 30, 2026","dateModified":"Nov. 30, 2026","author":[{"@type":"Person","name":"Michele Ciletti"}],"publisher":{"@type":"Organization","name":"Hugging Face","url":"https://huggingface.co"},"mainEntityOfPage":"https://mikcil.github.io/post/vllm-leonardo/","image":["https://mikcil.github.io/post/vllm-leonardo/thumb.auto.jpg?v=3aee283fc4"]}</script><script>
+      (() => {
+        try {
+          // Same key as the Hugo site first, so both pages share the choice
+          const saved =
+            localStorage.getItem("wc-color-theme") ||
+            localStorage.getItem("theme");
+          const prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const theme = saved || (prefersDark ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch {}
+      })();
+    </script><script>
+      // Debounce all ResizeObserver callbacks to prevent layout thrashing
+      // during window resize (10+ D3 embeds re-render simultaneously otherwise)
+      (() => {
+        const _RO = window.ResizeObserver;
+        if (!_RO) return;
+        const DEBOUNCE_MS = 100;
+        window.ResizeObserver = class {
+          constructor(cb) {
+            this._timer = null;
+            this._ro = new _RO((entries, observer) => {
+              clearTimeout(this._timer);
+              this._timer = setTimeout(() => {
+                requestAnimationFrame(() => cb(entries, observer));
+              }, DEBOUNCE_MS);
+            });
+          }
+          observe(el, opts) { this._ro.observe(el, opts); }
+          unobserve(el) { this._ro.unobserve(el); }
+          disconnect() { this._ro.disconnect(); clearTimeout(this._timer); }
+        };
+      })();
+    </script><script>(function(){const dataBase = "/post/vllm-leonardo/data/";
+window.__EMBED_DATA_BASE__ = dataBase;})();</script><script type="module" src="/post/vllm-leonardo/scripts/color-palettes.js"></script><script src="/post/vllm-leonardo/scripts/embed-runtime.js"></script><style>.hero-paper[data-astro-cid-k5csesmn]{width:100%;padding:80px 16px 0;text-align:center}.hero-paper__title[data-astro-cid-k5csesmn]{font-size:max(34px,min(5vw,54px));font-weight:800;line-height:1.12;letter-spacing:-.02em;max-width:860px;margin:0 auto 20px;text-wrap:balance}.hero-paper__title[data-astro-cid-k5csesmn][data-title-size=md]{font-size:max(28px,min(4vw,44px))}.hero-paper__title[data-astro-cid-k5csesmn][data-title-size=sm]{font-size:max(24px,min(3.2vw,38px))}.hero-paper__desc[data-astro-cid-k5csesmn]{max-width:680px;margin:0 auto;font-size:1.15em;line-height:1.6;color:var(--muted-color)}.hero-paper-meta[data-astro-cid-k5csesmn]{padding:24px 0 0;font-size:.9rem;text-align:center}.hero-paper-meta__inner[data-astro-cid-k5csesmn]{max-width:860px;margin:0 auto;padding:0 var(--content-padding-x)}.hero-paper-meta__segment[data-astro-cid-k5csesmn]{display:inline}.hero-paper-meta__segment[data-astro-cid-k5csesmn]+.hero-paper-meta__segment[data-astro-cid-k5csesmn]:before{content:" - ";color:var(--muted-color);font-weight:400}.hero-paper-meta__segment--muted[data-astro-cid-k5csesmn]{color:var(--muted-color)}.hero-paper-meta__segment[data-astro-cid-k5csesmn] a[data-astro-cid-k5csesmn]{color:var(--primary-color);-webkit-text-decoration:underline;text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:.06em;text-decoration-color:var(--link-underline);transition:text-decoration-color .15s ease-in-out}.hero-paper-meta__segment[data-astro-cid-k5csesmn] a[data-astro-cid-k5csesmn]:hover{color:var(--primary-color-hover);text-decoration-color:var(--link-underline-hover)}.hero-paper-links[data-astro-cid-k5csesmn]{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:20px;padding:0 var(--content-padding-x)}.hero-paper-link[data-astro-cid-k5csesmn]{display:inline-flex;align-items:center;gap:6px;padding:6px 16px;font-size:.85em;font-weight:500;color:var(--text-color);background:var(--surface-bg);border:1px solid var(--border-color);border-radius:20px;-webkit-text-decoration:none;text-decoration:none;transition:border-color .15s,background .15s}.hero-paper-link[data-astro-cid-k5csesmn]:hover{border-color:var(--primary-color);background:var(--hover-bg, var(--surface-bg))}.hero-paper-link__icon[data-astro-cid-k5csesmn]{display:inline-flex;align-items:center;line-height:0}.hero-paper-link__icon[data-astro-cid-k5csesmn] svg{width:14px;height:14px}
+</style>
+<link rel="stylesheet" href="/post/vllm-leonardo/_astro/index.Bnj7tKVO.css">
+<link rel="stylesheet" href="/post/vllm-leonardo/_astro/banners.Dpa5KSWQ.css">
+<link rel="stylesheet" href="/post/vllm-leonardo/_astro/dataviz.5v7kPJc5.css"><script type="module" src="/post/vllm-leonardo/_astro/hoisted.BFgwZDQW.js"></script>
+<script type="module" src="/post/vllm-leonardo/_astro/page.86hJ1hEc.js"></script></head> <body> <header class="site-header" data-site-header> <div class="site-header__inner"> <a class="site-header__logo" href="https://mikcil.github.io/">Michele Ciletti</a> <nav class="site-header__nav" id="site-nav" aria-label="Site"> <ul> <li><a href="https://mikcil.github.io/">Bio</a></li><li><a href="https://mikcil.github.io/#papers">Papers</a></li><li><a href="https://mikcil.github.io/#talks">Talks</a></li><li><a href="https://mikcil.github.io/#blog">Blog</a></li><li><a href="https://mikcil.github.io/experience/">Experience</a></li><li><a href="https://mikcil.github.io/projects/">Projects</a></li> </ul> </nav> <div class="site-header__actions"> <button id="theme-toggle" type="button" title="appearance" aria-label="Toggle color theme" data-astro-cid-x3pjskd3> <span class="icon-wrapper" data-astro-cid-x3pjskd3> <svg class="icon icon--sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="5" data-astro-cid-x3pjskd3></circle> <line x1="12" y1="1" x2="12" y2="4" data-astro-cid-x3pjskd3></line> <line x1="12" y1="20" x2="12" y2="23" data-astro-cid-x3pjskd3></line> <line x1="1" y1="12" x2="4" y2="12" data-astro-cid-x3pjskd3></line> <line x1="20" y1="12" x2="23" y2="12" data-astro-cid-x3pjskd3></line> <line x1="4.22" y1="4.22" x2="6.34" y2="6.34" data-astro-cid-x3pjskd3></line> <line x1="17.66" y1="17.66" x2="19.78" y2="19.78" data-astro-cid-x3pjskd3></line> <line x1="4.22" y1="19.78" x2="6.34" y2="17.66" data-astro-cid-x3pjskd3></line> <line x1="17.66" y1="6.34" x2="19.78" y2="4.22" data-astro-cid-x3pjskd3></line> </svg> <svg class="icon icon--moon" style="opacity:0" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> </span>  </button>  <button class="site-header__menu" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu" data-site-menu> <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"> <path d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5"></path> </svg> </button> </div> </div> </header>   <section class="hero" aria-labelledby="hero-title"> <h1 class="hero-title" id="hero-title">Fast vLLM servers<br/>on Leonardo</h1> <p class="hero-desc">How to install vLLM on CINECA&#39;s Leonardo and start a 27B model in under five minutes</p> <div class="hero-banner"> <figure class="html-embed" id="banner-packing"><div class="html-embed__card is-frameless"><div id="frag-7kq9qpgacf"><div class="banner-packing"></div>
+<style>
+  .banner-packing {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 5 / 2;
+    overflow: hidden;
+  }
+  .banner-packing canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script>
+  // Thousands of tiny files drift on the left. Now and then a handful of them is
+  // packed into one block, which travels quickly to a GPU node on the right and
+  // lights it up: many small files are slow, one big file is fast.
+  Embed.mount('banner-packing', (ctx) => {
+    const { root } = ctx;
+    const rnd = d3.randomLcg(11);
+    const N_DOTS = 1300;
+    const COLS = 7, ROWS = 4;
+
+    // A round, soft-edged cloud: denser in the middle, thinning out at the rim.
+    const gauss = d3.randomNormal.source(rnd)(0, 1);
+    const dots = d3.range(N_DOTS).map(() => spawn(true));
+    function spawn(initial) {
+      let dx, dy;
+      do { dx = gauss() * 0.075; dy = gauss() * 0.2; } while (dx * dx / 0.0324 + dy * dy / 0.17 > 1);
+      return {
+        x: 0.19 + dx, y: 0.5 + dy, r: 0.5 + rnd() * 1.4, depth: 0.35 + rnd() * 0.65,
+        ph: rnd() * 6.28, sp: 0.4 + rnd() * 0.8, a: initial ? 1 : 0, state: 0, tx: 0, ty: 0,
+      };
+    }
+    const nodes = [];
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) nodes.push({ c, r, glow: rnd() < 0.25 ? rnd() * 0.6 : 0 });
+    const blocks = [];
+    let lastPack = -1e9;
+
+    const canvas = d3.select(root).append('canvas').node();
+    const g = canvas.getContext('2d');
+    let size = { width: 980, height: 392 };
+    let col = { text: '#334155', border: '#e2e8f0', accent: '#0d9488' };
+
+    const geom = () => {
+      const { width, height } = size;
+      const gx0 = width * 0.47, gx1 = width * 0.97, gy0 = height * 0.12, gy1 = height * 0.88;
+      const cw = (gx1 - gx0) / COLS, ch = (gy1 - gy0) / ROWS;
+      return { gx0, gy0, cw, ch };
+    };
+    const nodeRect = (n, G) => ({ x: G.gx0 + n.c * G.cw + G.cw * 0.1, y: G.gy0 + n.r * G.ch + G.ch * 0.14, w: G.cw * 0.8, h: G.ch * 0.72 });
+
+    const pack = (t) => {
+      const gy = 0.3 + rnd() * 0.4;
+      const gxp = 0.34;
+      // pull the nearest free dots towards the packing point
+      const free = dots.filter((d) => d.state === 0);
+      free.sort((a, b) => Math.abs(a.y - gy) - Math.abs(b.y - gy));
+      free.slice(0, 70).forEach((d) => { d.state = 1; d.tx = gxp; d.ty = gy; });
+      const target = nodes[Math.floor(rnd() * nodes.length)];
+      blocks.push({ born: t, x: gxp, y: gy, target, done: false });
+    };
+
+    const draw = (t, dt) => {
+      const { width, height } = size;
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * dpr)) { canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, width, height);
+      const G = geom();
+      const k = Math.min(dt, 50) / 1000;
+
+      if (t - lastPack > 1500) { pack(t); lastPack = t; }
+
+      // files
+      g.fillStyle = col.text;
+      dots.forEach((d, i) => {
+        if (d.state === 0) {
+          d.x += Math.sin(t * 0.0006 * d.sp + d.ph) * 0.00012;
+          d.y += Math.cos(t * 0.0005 * d.sp + d.ph) * 0.00012;
+          d.a = Math.min(1, d.a + k * 0.5);
+        } else {
+          d.x += (d.tx - d.x) * Math.min(1, k * 4);
+          d.y += (d.ty - d.y) * Math.min(1, k * 4);
+          if (Math.hypot(d.tx - d.x, (d.ty - d.y) * 0.4) < 0.004) dots[i] = spawn(false);
+        }
+        g.globalAlpha = 0.42 * d.a * d.depth;
+        g.beginPath(); g.arc(d.x * width, d.y * height, d.r, 0, Math.PI * 2); g.fill();
+      });
+
+      // nodes with 4 GPUs each
+      nodes.forEach((n) => {
+        n.glow = Math.max(0, n.glow - k * 0.09);
+        const R = nodeRect(n, G);
+        g.globalAlpha = 1;
+        g.strokeStyle = col.border; g.lineWidth = 1;
+        g.beginPath(); g.roundRect(R.x, R.y, R.w, R.h, 5); g.stroke();
+        const s = Math.min(R.w / 5.2, R.h / 2.6), gap = s * 0.35;
+        const ox = R.x + (R.w - (4 * s + 3 * gap)) / 2, oy = R.y + (R.h - s) / 2;
+        for (let q = 0; q < 4; q++) {
+          g.fillStyle = col.accent; g.globalAlpha = 0.1 + 0.85 * n.glow;
+          g.beginPath(); g.roundRect(ox + q * (s + gap), oy, s, s, 2); g.fill();
+        }
+      });
+
+      // packed blocks flying to a node
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        const b = blocks[i];
+        const age = (t - b.born) / 1000;
+        const R = nodeRect(b.target, G);
+        const x0 = b.x * width, y0 = b.y * height, x1 = R.x + R.w / 2, y1 = R.y + R.h / 2;
+        const p = d3.easeCubicInOut(Math.max(0, Math.min(1, (age - 0.55) / 0.9)));
+        const x = x0 + (x1 - x0) * p, y = y0 + (y1 - y0) * p - Math.sin(p * Math.PI) * height * 0.06;
+        const grow = Math.min(1, age / 0.55);
+        if (p > 0 && p < 1) {
+          g.strokeStyle = col.accent; g.globalAlpha = 0.35; g.lineWidth = 1.5;
+          g.beginPath(); g.moveTo(x0, y0);
+          g.quadraticCurveTo((x0 + x) / 2, Math.min(y0, y) - height * 0.04, x, y); g.stroke();
+        }
+        g.globalAlpha = p >= 1 ? Math.max(0, 1 - (age - 1.45) * 3) : 0.95;
+        g.fillStyle = col.accent;
+        const sz = 13 * grow;
+        g.beginPath(); g.roundRect(x - sz / 2, y - sz / 2, sz, sz, 2); g.fill();
+        if (p >= 1 && !b.done) { b.target.glow = 1; b.done = true; }
+        if (age > 2) blocks.splice(i, 1);
+      }
+      g.globalAlpha = 1;
+    };
+
+    ctx.describe('Decorative banner: a cloud of tiny dots, standing for small files, drifts on the left; groups of them are packed into single blocks that fly to a grid of four-GPU nodes on the right and light them up.');
+    let last = 0;
+    ctx.animate((t) => { draw(t, last ? t - last : 16); last = t; });
+
+    return ({ width, height }) => {
+      size = { width: width || 980, height: height || 392 };
+      const cs = getComputedStyle(root);
+      col = {
+        text: cs.getPropertyValue('--text-color').trim() || '#334155',
+        border: cs.getPropertyValue('--border-color').trim() || '#e2e8f0',
+        accent: ctx.colors('categorical', 1)[0],
+      };
+      if (ctx.reducedMotion) nodes.forEach((n, i) => { n.glow = i % 3 === 0 ? 0.8 : 0.15; });
+      draw(last || 0, 16);
+    };
+  }, { resize: 'size', lazy: false });
+</script>
+</div></div></figure> </div> </section> <header class="meta" aria-label="Article information"> <section class="meta-cols meta-cols--list" style="--meta-template: repeat(3, minmax(0, 1fr))"> <div class="meta-col meta-col--authors"> <p class="meta-label">Author</p> <ul class="meta-authors meta-list" id="meta-authors"> <li> <a href="https://mikcil.github.io/">Michele Ciletti</a>  </li>  </ul>  </div>  <div class="meta-col meta-col--pub"> <p class="meta-label">Published</p> <p> <time datetime="2026-11-30">Nov. 30, 2026</time> </p> <p class="meta-sub" data-read-time>&nbsp;</p>  </div> <div class="meta-col meta-col--res"> <p class="meta-label">Resources</p> <div class="meta-actions"> <div class="meta-actions__btns">  <span class="meta-anchor"> <button class="meta-btn" type="button" data-pop="meta-cite" aria-expanded="false" aria-controls="meta-cite"> <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 4.5h3.5v3.2c0 2-1 3.4-3 3.8l-.4-1c1-.4 1.5-1.1 1.6-2H3zm6.5 0H13v3.2c0 2-1 3.4-3 3.8l-.4-1c1-.4 1.5-1.1 1.6-2h-1.7z"/></svg>
+Cite
+</button> <div class="meta-pop" id="meta-cite" role="dialog" aria-label="Cite this article" hidden> <div class="meta-pop__row"> <span class="meta-label">Citation</span> <button class="meta-copy" type="button" data-copy-from="meta-cite-text" data-copy-done="Citation copied">Copy</button> </div> <p class="meta-pop__text" id="meta-cite-text">Michele Ciletti (2026). &quot;Fast vLLM servers on Leonardo&quot;. Blog post. https://mikcil.github.io/post/vllm-leonardo/</p> <div class="meta-pop__row"> <span class="meta-label">BibTeX</span> <button class="meta-copy" type="button" data-copy-from="meta-cite-bib" data-copy-done="BibTeX copied">Copy</button> </div> <pre id="meta-cite-bib">@misc{ciletti2026_fast_vllm_servers_on_leonardo,
+  title={Fast vLLM servers on Leonardo},
+  author={Michele Ciletti},
+  year={2026},
+  howpublished={Blog post},
+  url={https://mikcil.github.io/post/vllm-leonardo/}
+}</pre>  </div> </span> </div>  </div> </div> <span class="sr-only" aria-live="polite" data-meta-live></span> </section> </header>    <section class="content-grid"> <nav class="table-of-contents" id="toc" aria-label="Table of contents" data-toc-expanded="true"> <div class="toc-head"> <span class="toc-title">On this page</span> <span class="toc-meta" data-toc-meta></span> </div> <div class="toc-scroll" data-toc-scroll> <div class="toc-list"> <span class="toc-track" aria-hidden="true"></span> <span class="toc-fill" aria-hidden="true"></span> <span class="toc-indicator" aria-hidden="true"></span> <ol data-toc-list></ol> </div> </div> </nav> <div class="toc-topbar" data-toc-topbar> <button class="toc-topbar__btn" type="button" data-toc-open aria-controls="toc" aria-expanded="false" aria-label="Open table of contents"> <span aria-hidden="true">&#9776;</span> Contents
+</button> <div class="toc-topbar__crumb"> <span class="toc-topbar__sec" data-toc-sec></span><span class="toc-topbar__sub" data-toc-sub></span> </div> <span class="toc-topbar__meta" data-toc-meta></span> <span class="toc-topbar__progress" aria-hidden="true"><i data-toc-progress></i></span> </div> <div class="toc-backdrop" data-toc-backdrop></div>  <main> <p><a href="https://github.com/vllm-project/vllm">vLLM</a> <span class="" id="citation--kwon2023vllm--1">(<a href="#bib-kwon2023vllm" id="refctx-bib-kwon2023vllm-1">Kwon et al., 2023</a>)</span> is a program that loads a language model onto one or more GPUs and answers requests over HTTP, using the same API as OpenAI. It is one of the most common ways to run open models on many requests at once, and it runs well on Leonardo, the supercomputer that CINECA operates in Bologna, once you get past two problems.</p>
+<p>The first one shows up as soon as you try to install it. Leonardo’s GPU driver cannot run the build of vLLM that <code>pip</code> gives you by default, and the fix involves pinning a different build along with a long list of matching packages. In my experience this is the point where many people give up on vLLM and go back to slower ways of running models, which is a shame, because once it is installed it works fine.</p>
+<p>The second one is start-up time. With the usual setup, a vLLM server for Qwen3.8-27B took me between 17 and 28 minutes to become ready on a Leonardo GPU node, and the GPUs sat reserved and idle for all of that time. With the setup in this post it took 4 minutes and 42 seconds.</p>
+<p>The post covers both problems and ends with job scripts you can download and run. There are two interactive parts along the way: a replay of a slow and a fast start-up side by side, and a builder that writes a job script for your model and node count. At the end there is also an instruction file for coding agents. I assume you have a Leonardo project with GPU hours and know some Python and Linux, but nothing about supercomputers.</p>
+<aside class="sidenote"> <p>CINECA’s documentation for Leonardo is at <a href="https://docs.hpc.cineca.it/hpc/leonardo.html">docs.hpc.cineca.it</a>. The limits quoted in this post come from there.</p> </aside> <div id="refs" class="references csl-bib-body" data-built-refs="1"><ol class="references"><li id="bib-kwon2023vllm">Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E., Zhang, H., &amp; Stoica, I. (2023). Efficient Memory Management for Large Language Model Serving with PagedAttention. <i>Proceedings of the 29th Symposium on Operating Systems Principles (SOSP)</i>, 611–626.<small class="backrefs"><a href="#refctx-bib-kwon2023vllm-1" aria-label="Back to citation"><svg class="back-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg></a></small></li></ol></div>
+<h2 id="a-short-tour-of-leonardo">A short tour of Leonardo<a class="h-anchor" aria-label="Link to this section" href="#a-short-tour-of-leonardo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>Before getting to vLLM, it helps to know how Leonardo is organised, because both problems come from the way the machine is set up.</p>
+<h3 id="nodes-and-gpus">Nodes and GPUs<a class="h-anchor" aria-label="Link to this section" href="#nodes-and-gpus"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>Leonardo is made of thousands of separate computers, called <strong>nodes</strong>, connected by a fast network. The part with GPUs is the <strong>Booster</strong>: 3,456 nodes, each with a 32-core CPU, 512 GB of RAM and four NVIDIA A100 GPUs with 64 GB of memory each. These nodes have no local disk, so apart from what a job keeps in RAM, everything it reads or writes goes over the network to shared storage.</p>
+<p>Qwen3.8-27B takes 53 GB in 16-bit precision. That is too tight for a single 64 GB GPU, since vLLM also needs memory of its own, so each server splits the model across two GPUs with <span class="glossary-container" data-glossary-container-id="glossary-mrxmsez7cl" data-astro-cid-hvp4abcx> <span class="glossary-term " style="" data-glossary-term="tensor parallelism" data-glossary-definition="Every weight matrix is cut in two and each GPU holds one half. The GPUs compute their halves of each layer at the same time and exchange the partial results over NVLink." data-glossary-position="top" data-glossary-delay="300" data-glossary-id="glossary-mrxmsez7cl" tabindex="0" role="button" aria-describedby="glossary-mrxmsez7cl-tooltip" data-astro-cid-hvp4abcx> tensor parallelism </span> <span id="glossary-mrxmsez7cl-tooltip" class="glossary-tooltip" data-glossary-tooltip-id="glossary-mrxmsez7cl" data-position="top" role="tooltip" aria-hidden="true" data-astro-cid-hvp4abcx> <span class="glossary-tooltip__content" data-astro-cid-hvp4abcx> <span class="glossary-tooltip__term" data-astro-cid-hvp4abcx>tensor parallelism</span> <span class="glossary-tooltip__definition" data-astro-cid-hvp4abcx>Every weight matrix is cut in two and each GPU holds one half. The GPUs compute their halves of each layer at the same time and exchange the partial results over NVLink.</span> </span> <span class="glossary-tooltip__arrow" data-astro-cid-hvp4abcx></span> </span> </span> <script>
+  // Global script for all Glossary tooltips
+  if (!window.glossaryInitialized) {
+    window.glossaryInitialized = true;
+
+    function initAllGlossaryTooltips() {
+      const glossaryTerms = document.querySelectorAll(".glossary-term");
+
+      glossaryTerms.forEach((termElement) => {
+        const tooltipElement =
+          termElement.parentElement.querySelector(".glossary-tooltip");
+
+        if (!tooltipElement) return;
+
+        const term = termElement.getAttribute("data-glossary-term");
+        const definition = termElement.getAttribute("data-glossary-definition");
+
+        if (!term || !definition) return;
+
+        // Fonction pour afficher le tooltip au niveau de la souris
+        const showTooltip = (event) => {
+          tooltipElement.style.display = "block";
+          tooltipElement.style.opacity = "1";
+          tooltipElement.style.position = "fixed";
+          tooltipElement.style.top = event.clientY + 10 + "px";
+          tooltipElement.style.left = event.clientX + 10 + "px";
+          tooltipElement.style.zIndex = "9999";
+          tooltipElement.style.pointerEvents = "none";
+        };
+
+        const hideTooltip = () => {
+          tooltipElement.style.display = "none";
+          tooltipElement.style.opacity = "0";
+        };
+
+        // Add events
+        termElement.addEventListener("mouseenter", showTooltip);
+        termElement.addEventListener("mouseleave", hideTooltip);
+        termElement.addEventListener("mousemove", showTooltip);
+      });
+    }
+
+    // Initialize when DOM is ready
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initAllGlossaryTooltips);
+    } else {
+      initAllGlossaryTooltips();
+    }
+
+    // Observe DOM changes for new elements
+    if (window.MutationObserver) {
+      const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          if (mutation.type === "childList") {
+            mutation.addedNodes.forEach((node) => {
+              if (
+                node.nodeType === 1 &&
+                node.querySelector &&
+                node.querySelector(".glossary-term")
+              ) {
+                initAllGlossaryTooltips();
+              }
+            });
+          }
+        });
+      });
+
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    }
+  }
+</script> , and one node can host two servers.</p>
+<h3 id="login-nodes-jobs-and-queues">Login nodes, jobs and queues<a class="h-anchor" aria-label="Link to this section" href="#login-nodes-jobs-and-queues"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>When you connect with SSH you land on a <strong>login node</strong>, a machine shared by everyone who is connected at that moment. Login nodes are for editing files and submitting work, and CINECA stops any process there after 10 minutes of CPU time, so installing packages, downloading models and running servers all have to happen in jobs.</p>
+<p>A <strong>job</strong> is a shell script whose first lines tell <strong>Slurm</strong>, the scheduler, what you need: how many nodes and GPUs, how much memory, for how long, and which project pays. Slurm puts the job in a queue and starts it when the resources are free. Each job also asks for a <strong>QoS</strong>, which sets its limits and priority. On the Booster, three of them are useful here:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="table-scroll"><table><thead><tr><th>QoS</th><th>Limits</th><th>Good for</th></tr></thead><tbody><tr><td><code>boost_qos_dbg</code></td><td>30 minutes, at most 8 nodes, 2 jobs per user</td><td>Tests and short runs; it has the highest priority</td></tr><tr><td><code>normal</code></td><td>24 hours, at most 64 nodes</td><td>Medium jobs, although long single-node jobs can wait days to start</td></tr><tr><td><code>boost_qos_bprod</code></td><td>24 hours, at least 65 and at most 256 full nodes</td><td>Large runs; a 65-node job of mine started within about half an hour</td></tr></tbody></table></div>
+<p>There is also a CPU-only partition, <code>lrd_all_serial</code>, for small jobs of up to 4 cores and 4 hours. It is not charged to your GPU budget, so we will use it to install vLLM and download models.</p>
+<h3 id="storage">Storage<a class="h-anchor" aria-label="Link to this section" href="#storage"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>Every user and project gets several storage areas, each reachable through an environment variable:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="table-scroll"><table><thead><tr><th>Area</th><th>Shared by</th><th>Size</th><th>Kept</th></tr></thead><tbody><tr><td><code>$HOME</code></td><td>you</td><td>50 GB</td><td>permanently</td></tr><tr><td><code>$WORK</code></td><td>your project</td><td>1 TB (can be extended)</td><td>until 6 months after the project ends</td></tr><tr><td><code>$FAST</code></td><td>your project</td><td>1 TB, fixed</td><td>until 6 months after the project ends</td></tr><tr><td><code>$SCRATCH</code></td><td>you</td><td>large, no fixed quota</td><td>files unused for 40 days are deleted</td></tr></tbody></table></div>
+<p>Only <code>$HOME</code> is meant to be backed up, and CINECA’s Leonardo page currently lists even that backup as inactive, so keep a copy of anything you cannot recreate. <code>$FAST</code> is meant for data that jobs read often, and it is where the setup below keeps everything.</p>
+<p>All four areas are on <strong>Lustre</strong>, a filesystem built for thousands of nodes reading and writing at the same time. Lustre spreads each file over many storage servers that work in parallel, so reading a large file is fast. Information about files, such as their names, sizes and where they sit in the folder tree, is kept on a much smaller number of metadata servers, and every file you open costs at least one round trip to them over the network. With a few large files you hardly notice. With tens of thousands of small ones the round trips add up, and the metadata servers are shared with every other job on the machine, which is why CINECA’s storage guide asks users to avoid small files.</p>
+<aside class="sidenote"> <p>A rough picture: Lustre is a warehouse with a hundred loading docks and one front desk. Picking up a pallet is quick, but every “do you have this item, and where is it?” goes to the desk, and everyone else’s questions wait in the same line.</p> </aside> 
+<h2 id="installing-vllm">Installing vLLM<a class="h-anchor" aria-label="Link to this section" href="#installing-vllm"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>vLLM is a Python package, and the usual way to install it is <code>pip install vllm</code> inside a <strong>virtual environment</strong>, or venv: a folder with its own Python interpreter and its own set of installed packages. On Leonardo this command installs a version of vLLM that cannot use the GPUs.</p>
+<h3 id="the-cuda-version">The CUDA version<a class="h-anchor" aria-label="Link to this section" href="#the-cuda-version"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>Programs use NVIDIA GPUs through CUDA, which has two parts. The <strong>driver</strong> is installed on each node by the system administrators, and you cannot change it. The <strong>CUDA libraries</strong> come inside packages like PyTorch and vLLM, and each build of those packages is made for one CUDA version. A build only runs if the driver is recent enough for that version.</p>
+<p>Leonardo’s driver runs CUDA 12 builds but not CUDA 13 ones. At the time of writing, <code>pip install vllm==0.29.0</code> picks the CUDA 13 build, which fails on Leonardo. vLLM also publishes a CUDA 12.9 build of the same version on its GitHub releases page, and PyTorch has a package index with matching builds, so the first step is to install from those two places:</p>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;https://github.com/vllm-project/vllm/releases/download/v0.29.0/vllm-0.29.0%2Bcu129-cp38-abi3-manylinux_2_28_x86_64.whl&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --extra-index-url</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://download.pytorch.org/whl/cu129</span></span>
+<span class="line"></span></code></pre></div>
+<p>This gives you a working vLLM, but not necessarily the same one twice, because vLLM pulls in about 190 other packages and <code>pip</code> picks whatever versions are newest that day. When I rebuilt my environment a month later with only vLLM pinned, 92 of its 192 packages came out in different versions. The build script below avoids this by installing from a list of exact versions, <a href="files/requirements-vllm-0.29.0.txt"><code>requirements-vllm-0.29.0.txt</code></a>, taken from the environment that produced all the timings in this post. It still contains the CUDA 12.9 link above, with a checksum.</p>
+<p>Leonardo also provides software as <strong>modules</strong>, which you load with <code>module load</code>. The scripts load <code>gcc/12.2.0</code>, <code>python/3.11.7</code> and <code>cuda/12.2</code>. The venv’s Python is a link to the one in the Python module, so every job that uses the venv has to load the same modules. vLLM brings its own CUDA 12.9 libraries, so the 12.2 in the CUDA module did not stop it from running. The one place where it caused trouble was FlashInfer, a library that vLLM uses for sampling, which compiles some code on the fly and expects the 12.9 compiler. The scripts turn that part off with <code>VLLM_USE_FLASHINFER_SAMPLER=0</code>.</p>
+<h3 id="building-the-environment">Building the environment<a class="h-anchor" aria-label="Link to this section" href="#building-the-environment"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>A venv for vLLM is big: 11 GB in 83,825 files and folders, most of them small Python files. Installing it is too much work for a login node, and after the tour above you can guess that writing 83,825 small files to Lustre is not a good idea either. So the build runs as a job on <code>lrd_all_serial</code>, creates the venv in the node’s local temporary folder, and saves it to <code>$FAST</code> as a single tar file. The next sections explain why one tar file makes such a difference at start-up.</p>
+<p>Before you start, check that the project’s <code>$FAST</code> has room. You need about 11 GB for the environment, plus the size of each model you want to use (53 GB for Qwen3.8-27B), and the 1 TB is shared by the whole project:</p>
+<div class="code-card no-copy"><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">lfs</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> quota</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> $(</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">lfs</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> project</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> $FAST </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">|</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0"> awk</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &#39;{print $1}&#39;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">) $FAST</span></span>
+<span class="line"></span></code></pre></div>
+<aside class="sidenote"> <p>If you belong to several projects, <code>$FAST</code> points to one of them. Check with <code>echo $FAST</code> that it is the project you are about to charge.</p> </aside> 
+<p>These are the files used in the rest of the post. Copy them to a folder in your <code>$HOME</code> on Leonardo, for example with <code>scp</code>. All the scripts keep their files in <code>$FAST/vllm-runtime</code>; set <code>RUNTIME</code> (or <code>DEST</code> for the build) to use another folder.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="table-scroll"><table><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody><tr><td><a href="files/build_venv.slurm"><code>build_venv.slurm</code></a></td><td>CPU job: builds the venv and stores it on <code>$FAST</code> as one tar file</td></tr><tr><td><a href="files/requirements-vllm-0.29.0.txt"><code>requirements-vllm-0.29.0.txt</code></a></td><td>The exact package versions tested on Leonardo’s GPUs</td></tr><tr><td><a href="files/download_model.slurm"><code>download_model.slurm</code></a></td><td>CPU job: downloads one model from the Hugging Face Hub at a fixed revision</td></tr><tr><td><a href="files/serve_vllm.slurm"><code>serve_vllm.slurm</code></a></td><td>GPU job: unpacks the venv, starts Qwen3.8-27B, waits until it answers, sends a test request</td></tr><tr><td><a href="files/VLLM_LEONARDO_AGENTS.md"><code>VLLM_LEONARDO_AGENTS.md</code></a></td><td>Instructions for a coding agent (see the last section)</td></tr><tr><td><a href="data/startup_timeline.json"><code>startup_timeline.json</code></a></td><td>The data behind the start-up replay in the next section</td></tr></tbody></table></div>
+<p>From the folder with the requirements file, submit the build:</p>
+<div class="code-card no-copy"><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sbatch</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --account=</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&lt;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">YOUR_PROJECT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> build_venv.slurm</span></span>
+<span class="line"></span></code></pre></div>
+<p>The job installs the pinned packages, checks that <code>torch</code> and <code>vllm</code> import, and writes <code>venv-vllm-0.29.0.tar</code> to <code>$FAST/vllm-runtime</code>. When I tested it, it took 3 minutes and 41 seconds, and the installed packages matched the GPU-tested list exactly.</p>
+<div class="note note--info" data-astro-cid-qg6lmfty> <!-- When there's a title, emoji is inline with title -->
+    <div class="note__body" data-astro-cid-qg6lmfty> <div class="note__header" data-astro-cid-qg6lmfty>  <div class="note__title" data-astro-cid-qg6lmfty>Local space on serial nodes</div> </div> <div class="note__content" data-astro-cid-qg6lmfty> <p>Jobs on <code>lrd_all_serial</code> get only 10 GB of local space by default, less than the 11 GB venv. The script asks for 30 GB with <code>#SBATCH --gres=tmpfs:30g</code>, since without it the venv would not fit.</p> </div> </div> </div> 
+<h2 id="why-start-up-is-slow">Why start-up is slow<a class="h-anchor" aria-label="Link to this section" href="#why-start-up-is-slow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>Starting vLLM is one command, but it launches several Python processes: an API server that receives the HTTP requests, an engine that groups requests into batches, and one worker for each GPU. Each process first imports torch, vLLM and their dependencies, which means thousands of Python modules, each in its own file. Then each worker loads its share of the weights onto its GPU, and finally vLLM compiles parts of the model for the GPU and runs a few warm-up passes. Only after all that does the server accept requests.</p>
+<p>The imports are where Lustre gets in the way. To import a module, Python looks in several folders and tries several file names until it finds the right one, and with the venv on Lustre each of those checks is a question to the metadata servers. Four processes importing all of torch and vLLM ask a lot of questions.</p>
+<p>vLLM writes a timestamped line to its log at each step, so you can see where the time goes. Below are two start-ups of the same server: Qwen3.8-27B on two A100s, with the same settings. In the first, the venv and the weights were on <code>$SCRATCH</code>, which is where most people would put them. The second uses the setup from the next section. Press play to watch them side by side, and hover over a segment to see what it was. The line under each bar is the last thing that server wrote to its log.</p>
+<figure class="html-embed" id="d3-startup-race"><figcaption class="html-embed__title" style="text-align:left">Two start-ups of the same vLLM server</figcaption><div class="html-embed__card"><div id="frag-murni6uv3aa" data-datafiles="startup_timeline.json"><div class="d3-startup-race"></div>
+<style>
+  .d3-startup-race { position: relative; color: var(--text-color); font-size: 13px; }
+  .d3-startup-race .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+  .d3-startup-race button {
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 6px 14px;
+    border: 1px solid var(--border-color); background: var(--surface-bg); color: var(--text-color);
+  }
+  .d3-startup-race button.primary { border-color: var(--primary-color); border-width: 2px; }
+  .d3-startup-race button:focus-visible, .d3-startup-race input:focus-visible, .d3-startup-race select:focus-visible {
+    outline: 2px solid var(--primary-color); outline-offset: 2px;
+  }
+  .d3-startup-race select {
+    font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border-color);
+    background: var(--surface-bg); color: var(--text-color);
+  }
+  .d3-startup-race .scrub { flex: 1 1 160px; accent-color: var(--primary-color); min-width: 120px; }
+  .d3-startup-race .clock { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 78px; text-align: right; }
+  .d3-startup-race .lane { margin: 0 0 14px; }
+  .d3-startup-race .lane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .d3-startup-race .lane-title { font-weight: 700; }
+  .d3-startup-race .lane-sub { color: var(--muted-color); font-size: 12px; margin-left: 6px; font-weight: 400; }
+  .d3-startup-race .status { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-color); }
+  .d3-startup-race .status.ready { color: var(--text-color); }
+  .d3-startup-race .status.ready::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary-color); margin-right: 6px; vertical-align: 1px; }
+  .d3-startup-race svg { display: block; width: 100%; overflow: visible; }
+  .d3-startup-race .track { fill: color-mix(in srgb, var(--text-color) 6%, transparent); }
+  .d3-startup-race .seg { stroke: var(--page-bg, #fff); stroke-width: 1; cursor: default; }
+  .d3-startup-race .seg:hover { opacity: .85; }
+  .d3-startup-race .flag { stroke: var(--text-color); stroke-width: 1.5; }
+  .d3-startup-race .axis path, .d3-startup-race .axis line { stroke: var(--axis-color); }
+  .d3-startup-race .axis text { fill: var(--tick-color); }
+  .d3-startup-race .cursor { stroke: var(--text-color); stroke-opacity: .45; stroke-dasharray: 3 3; }
+  .d3-startup-race .log {
+    margin-top: 6px; padding: 6px 10px; border-radius: 6px; min-height: 1.6em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px;
+    background: color-mix(in srgb, var(--text-color) 5%, transparent); color: var(--muted-color);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .d3-startup-race .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 10px; font-size: 12px; }
+  .d3-startup-race .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .d3-startup-race .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .d3-startup-race .readout {
+    padding: 10px 12px; border-radius: 8px; font-size: 13px;
+    background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  }
+  .d3-startup-race .readout b { font-variant-numeric: tabular-nums; }
+  .d3-startup-race .tip {
+    position: absolute; pointer-events: none; z-index: 5; max-width: 260px; padding: 7px 10px; border-radius: 8px;
+    background: var(--surface-bg); border: 1px solid var(--border-color); font-size: 12px; line-height: 1.4;
+    box-shadow: 0 4px 14px rgba(0,0,0,.12); opacity: 0; transition: opacity .12s;
+  }
+</style>
+<script>
+  Embed.mount('d3-startup-race', async (ctx) => {
+    const { root } = ctx;
+    const data = await ctx.data();
+    if (!data || !Array.isArray(data.runs) || data.runs.length !== 2) throw new Error('Expected two runs in ' + ctx.files[0]);
+    const runs = data.runs;
+    const T_MAX = d3.max(runs, (r) => r.ready);
+    const GPUS = 2;
+    const uid = Math.random().toString(36).slice(2, 8);
+    const kinds = [
+      { key: 'unpack', name: 'Unpack venv' },
+      { key: 'imports', name: 'Python imports, process start' },
+      { key: 'weights', name: 'Weight loading' },
+      { key: 'engine', name: 'Compile and warm-up' },
+      { key: 'other', name: 'API server' },
+    ];
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    const fmtLong = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`);
+
+    let t = T_MAX;            // start on the finished picture (prints and PDF show the result)
+    let playing = false;
+    let speed = 40;
+
+    // Controls
+    const controls = d3.select(root).append('div').attr('class', 'controls');
+    const playBtn = controls.append('button').attr('class', 'primary').attr('type', 'button');
+    const resetBtn = controls.append('button').attr('type', 'button').text('Reset');
+    controls.append('label').attr('for', `sp-${uid}`).style('font-size', '12px').style('color', 'var(--muted-color)').text('Speed');
+    const speedSel = controls.append('select').attr('id', `sp-${uid}`);
+    [[20, '20×'], [40, '40×'], [80, '80×']].forEach(([v, l]) => speedSel.append('option').attr('value', v).property('selected', v === speed).text(l));
+    const scrub = controls.append('input').attr('type', 'range').attr('class', 'scrub').attr('aria-label', 'Time since the server was launched')
+      .attr('min', 0).attr('max', T_MAX).attr('step', 1).property('value', t);
+    const clock = controls.append('span').attr('class', 'clock');
+
+    const legend = d3.select(root).append('div').attr('class', 'legend');
+
+    const lanes = runs.map((run) => {
+      const lane = d3.select(root).append('div').attr('class', 'lane');
+      const head = lane.append('div').attr('class', 'lane-head');
+      const title = head.append('div').attr('class', 'lane-title').text(run.label);
+      title.append('span').attr('class', 'lane-sub').text(run.sublabel);
+      const status = head.append('div').attr('class', 'status').attr('aria-live', 'polite');
+      const svg = lane.append('svg');
+      const gTrack = svg.append('rect').attr('class', 'track');
+      const gSegs = svg.append('g');
+      const flag = svg.append('g');
+      const log = lane.append('div').attr('class', 'log');
+      return { run, status, svg, gTrack, gSegs, flag, log };
+    });
+    const axisSvg = d3.select(root).append('svg').style('margin', '-6px 0 10px');
+    const gAxis = axisSvg.append('g').attr('class', 'axis');
+    const readout = d3.select(root).append('div').attr('class', 'readout').attr('aria-live', 'polite');
+    const tip = d3.select(root).append('div').attr('class', 'tip');
+
+    ctx.describe(`Two timelines of the same vLLM server start-up for ${data.model}. Before: ready after ${fmtLong(runs[0].ready)}, most of it spent on Python imports from Lustre. After: ready after ${fmtLong(runs[1].ready)}.`);
+
+    const setPlaying = (p) => { playing = p; playBtn.text(p ? 'Pause' : t >= T_MAX ? 'Replay the race' : 'Play'); };
+    playBtn.on('click', () => {
+      if (ctx.reducedMotion) { t = T_MAX; setPlaying(false); ctx.rerender(); return; }
+      if (!playing && t >= T_MAX) t = 0;
+      setPlaying(!playing); ctx.rerender();
+    });
+    resetBtn.on('click', () => { t = 0; setPlaying(false); ctx.rerender(); });
+    speedSel.on('change', function () { speed = +this.value; });
+    scrub.on('input', function () { t = +this.value; setPlaying(false); ctx.rerender(); });
+
+    ctx.animate((time, dt) => {
+      if (!playing) return;
+      t = Math.min(T_MAX, t + (Math.min(dt, 100) / 1000) * speed);
+      if (t >= T_MAX) setPlaying(false);
+      ctx.rerender();
+    });
+    setPlaying(false);
+
+    const showTip = (event, p, run) => {
+      const [x, y] = d3.pointer(event, root);
+      tip.html(`<b>${p.name}</b><br>${fmtLong(p.end - p.start)} (from ${fmt(p.start)} to ${fmt(p.end)})<br><span style="color:var(--muted-color)">${run.label}</span>`);
+      const w = tip.node().offsetWidth;
+      tip.style('left', `${Math.max(0, Math.min(root.clientWidth - w, x - w / 2))}px`).style('top', `${y + 16}px`).style('opacity', 1);
+    };
+
+    return ({ width }) => {
+      const pal = ctx.colors('categorical', kinds.length);
+      const color = Object.fromEntries(kinds.map((k, i) => [k.key, pal[i]]));
+      legend.html(kinds.map((k) => `<span><span class="sw" style="background:${color[k.key]}"></span>${k.name}</span>`).join(''));
+
+      const m = { left: 2, right: 2 };
+      const barH = 26;
+      const x = d3.scaleLinear().domain([0, T_MAX]).range([m.left, width - m.right]);
+
+      lanes.forEach(({ run, status, svg, gTrack, gSegs, flag, log }) => {
+        svg.attr('viewBox', `0 0 ${width} ${barH + 8}`).attr('height', barH + 8);
+        gTrack.attr('x', x(0)).attr('y', 4).attr('width', x(T_MAX) - x(0)).attr('height', barH).attr('rx', 5);
+        const shown = run.phases.filter((p) => p.start < t);
+        gSegs.selectAll('rect').data(shown, (p) => p.start).join('rect').attr('class', 'seg')
+          .attr('x', (p) => x(p.start)).attr('y', 4).attr('height', barH)
+          .attr('width', (p) => Math.max(0, x(Math.min(p.end, t)) - x(p.start)))
+          .attr('fill', (p) => color[p.kind])
+          .on('pointermove', (event, p) => showTip(event, p, run))
+          .on('pointerleave', () => tip.style('opacity', 0));
+        const done = t >= run.ready;
+        flag.selectAll('line').data(done ? [run.ready] : []).join('line').attr('class', 'flag')
+          .attr('x1', (d) => x(d)).attr('x2', (d) => x(d)).attr('y1', 0).attr('y2', barH + 8);
+        status.classed('ready', done).text(done ? `Ready after ${fmtLong(run.ready)}` : `Starting… ${fmt(t)}`);
+        const current = run.phases.filter((p) => p.end <= t).pop();
+        const live = run.phases.find((p) => p.start <= t && t < p.end);
+        log.text(current ? current.log : '$ python -m vllm.entrypoints.openai.api_server …')
+          .attr('title', live ? `Now: ${live.name}` : null);
+      });
+
+      const ticks = width < 520 ? d3.range(0, T_MAX + 1, 300) : d3.range(0, T_MAX + 1, 120);
+      axisSvg.attr('viewBox', `0 0 ${width} 22`).attr('height', 22);
+      gAxis.attr('transform', 'translate(0,2)').call(d3.axisBottom(x).tickValues(ticks).tickFormat((d) => `${d / 60} min`).tickSizeOuter(0));
+
+      clock.text(`t = ${fmt(t)}`);
+      scrub.property('value', Math.round(t));
+
+      const [o, n] = runs;
+      const idle = (r) => (Math.min(t, r.ready) / 60) * GPUS;
+      if (t >= T_MAX) {
+        readout.html(`Each server reserves <b>2 GPUs</b> from the moment it starts. Until it was ready, the old setup held them for <b>${idle(o).toFixed(1)} GPU-minutes</b> without serving anything, the new one for <b>${idle(n).toFixed(1)}</b>.`);
+      } else {
+        readout.html(`GPU time reserved but not yet serving: before <b>${idle(o).toFixed(1)}</b> GPU-min, after <b>${idle(n).toFixed(1)}</b> GPU-min.`);
+      }
+    };
+  });
+</script>
+</div></div><figcaption class="html-embed__desc" style="text-align:left">Qwen3.8-27B, bf16, tensor parallel 2, vLLM 0.29.0. Times are counted from the moment the job launches the server; for the new setup this includes unpacking the environment. Both timelines are reconstructed from the servers' own logs.</figcaption></figure>
+<p>In the first run, the API server spent four minutes importing modules before vLLM wrote its first log line. Then the engine imported the same modules again, for almost three minutes, and the two GPU workers did it a third time. More than nine minutes went by before any weights were read. To check that the imports were the cause, I timed <code>import torch, vllm</code> on its own: it took 262 seconds from the venv on Lustre and 3 seconds from a copy of the same venv in RAM.</p>
+<aside class="sidenote"> <p>The 262 seconds were measured on a login node, which reaches Lustre over the network just like a compute node does.</p> </aside> 
+<p>The weights are a smaller problem. By default vLLM memory-maps the weight files, which means the operating system reads pieces of them as they are needed, and on Lustre that becomes a lot of scattered reads. In my old jobs, loading the same weights took anywhere from 42 to 619 seconds. vLLM notices where it is running (its log says <code>Filesystem type for checkpoints: LUSTRE</code>), and in vLLM 0.29.0 the help text of the loading option suggests reading whole files, called “eager” loading, on Lustre and NFS.</p>
+<p>The long warm-up after the weights is harder to break down from the logs. Part of it is probably more importing, since torch loads its compiler modules only when it first needs them. In any case it went from over six minutes to about two and a half once the venv was in RAM, even though the second run had to compile the model from scratch and the first one found its compiled code in a cache.</p>
+<div class="note note--info" data-astro-cid-qg6lmfty> <!-- When there's a title, emoji is inline with title -->
+    <div class="note__body" data-astro-cid-qg6lmfty> <div class="note__header" data-astro-cid-qg6lmfty>  <div class="note__title" data-astro-cid-qg6lmfty>A copy test</div> </div> <div class="note__content" data-astro-cid-qg6lmfty> <p>While preparing the new setup I copied both the weights and the venv from <code>$SCRATCH</code> to <code>$FAST</code>. The 52 GB of weights, in 18 large files, took 2.5 minutes. Packing the 11 GB venv into a tar file took 27 minutes.</p> </div> </div> </div> 
+<h2 id="making-start-up-faster">Making start-up faster<a class="h-anchor" aria-label="Link to this section" href="#making-start-up-faster"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>The idea is to keep the small files off Lustre while the server starts. It takes four changes to the job script. The diagram shows where everything ends up; hover over a box to see what it holds.</p>
+<figure class="html-embed html-embed--wide" id="d3-runtime-layout"><figcaption class="html-embed__title" style="text-align:left">Where each piece lives in the new setup</figcaption><div class="html-embed__card"><div id="frag-cirpz0dt7k"><div class="d3-runtime-layout"></div>
+<style>
+  .d3-runtime-layout { position: relative; color: var(--text-color); font-size: 12px; }
+  .d3-runtime-layout svg { display: block; width: 100%; overflow: visible; }
+  .d3-runtime-layout .zone rect { fill: color-mix(in srgb, var(--text-color) 4%, transparent); stroke: var(--border-color); }
+  .d3-runtime-layout .zone .zt { font-weight: 700; font-size: 12.5px; }
+  .d3-runtime-layout .zone .zs { fill: var(--muted-color); font-size: 11px; }
+  .d3-runtime-layout .box { cursor: pointer; outline: none; }
+  .d3-runtime-layout .box rect { fill: var(--page-bg, #fff); stroke: var(--border-color); stroke-width: 1.2; transition: stroke .15s; }
+  .d3-runtime-layout .box .bt { font-weight: 600; font-size: 12px; }
+  .d3-runtime-layout .box .bs { fill: var(--muted-color); font-size: 11px; }
+  .d3-runtime-layout .box.on rect, .d3-runtime-layout .box:focus-visible rect { stroke: var(--primary-color); stroke-width: 2.2; }
+  .d3-runtime-layout .edge { fill: none; stroke: var(--muted-color); stroke-opacity: .55; stroke-width: 1.4; }
+  .d3-runtime-layout .edge.on { stroke: var(--primary-color); stroke-opacity: 1; stroke-width: 2.2; }
+  .d3-runtime-layout .elabel { fill: var(--muted-color); font-size: 10.5px; }
+  .d3-runtime-layout .readout {
+    margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5; min-height: 3.2em;
+    background: color-mix(in srgb, var(--text-color) 4%, transparent);
+  }
+</style>
+<script>
+  Embed.mount('d3-runtime-layout', (ctx) => {
+    const { root } = ctx;
+    const zones = [
+      { id: 'fast', title: '$FAST', sub: 'Lustre, shared by the project' },
+      { id: 'shm', title: '/dev/shm', sub: 'RAM of the compute node' },
+      { id: 'proc', title: 'vLLM processes', sub: 'on the same node' },
+    ];
+    const boxes = [
+      { id: 'tar', zone: 'fast', t: 'venv-vllm-0.29.0.tar', s: '1 file, 11 GB',
+        d: 'The whole Python environment, packed once into a single file. To Lustre this is one large file, read as one long stream, which it handles well.' },
+      { id: 'models', zone: 'fast', t: 'models/Qwen--Qwen3.8-27B', s: '31 files, 53 GB',
+        d: 'The weights, in safetensors files of a few GB each. Large files are fine on Lustre if vLLM reads each one whole (the eager strategy) instead of memory-mapping it (the default).' },
+      { id: 'cache', zone: 'fast', t: 'cache/vllm', s: 'torch.compile cache',
+        d: 'What vLLM compiles the first time it starts a model. On $FAST, a later job with the same model path and settings can reuse it instead of compiling again.' },
+      { id: 'venv', zone: 'shm', t: 'venv-vllm-0.29.0/', s: '≈ 84,000 files in RAM',
+        d: 'The unpacked environment, rebuilt from the tar in about 7 seconds at the start of every job. Every Python import now looks up files in memory, so all four processes import torch and vLLM in seconds. The job script deletes it when the job ends.' },
+      { id: 'api', zone: 'proc', t: 'API server', s: '127.0.0.1:18000',
+        d: 'Receives the HTTP requests (an OpenAI-compatible API). It listens only on the node’s loopback address, so only programs running inside your own job can reach it.' },
+      { id: 'engine', zone: 'proc', t: 'EngineCore', s: 'scheduler',
+        d: 'Collects requests into batches and hands them to the GPU workers. It is a separate Python process, so it repeats all the imports.' },
+      { id: 'w0', zone: 'proc', t: 'Worker TP0', s: 'GPU 0',
+        d: 'One process per GPU. With tensor parallelism 2, each worker holds half of every weight matrix (25 GiB of the 52) and the two exchange partial results over NVLink.' },
+      { id: 'w1', zone: 'proc', t: 'Worker TP1', s: 'GPU 1',
+        d: 'The second half of the model, on the second GPU. Same imports, same start-up, in parallel with TP0.' },
+    ];
+    const edges = [
+      { s: 'tar', t: 'venv', l: 'tar -x, 7 s' },
+      { s: 'venv', t: 'api', l: 'imports' }, { s: 'venv', t: 'engine' }, { s: 'venv', t: 'w0' }, { s: 'venv', t: 'w1' },
+      { s: 'models', t: 'workers', l: 'eager read, 85 s' },
+      { s: 'cache', t: 'workers', l: 'compile cache' },
+    ];
+    const byId = Object.fromEntries(boxes.map((b) => [b.id, b]));
+    const defaultText = 'Hover over or tab to a box to see what it holds and why it lives there.';
+
+    const svg = d3.select(root).append('svg');
+    const gZones = svg.append('g'), gEdges = svg.append('g'), gLabels = svg.append('g'), gBoxes = svg.append('g');
+    const bracket = gEdges.append('path').attr('class', 'edge bracket');
+    const hits = (e, id) => id && (e.s === id || e.t === id || (e.t === 'workers' && (id === 'w0' || id === 'w1')));
+    const readout = d3.select(root).append('div').attr('class', 'readout').attr('aria-live', 'polite').text(defaultText);
+    let active = null;
+    ctx.describe('Diagram of the runtime layout: a single venv tar, the model weights and the compile cache live on $FAST; the tar is unpacked into /dev/shm; the four vLLM processes import from /dev/shm and read weights and cache from $FAST.');
+
+    const setActive = (id) => {
+      active = id;
+      readout.text(id ? byId[id].d : defaultText);
+      gBoxes.selectAll('.box').classed('on', (b) => b.id === id);
+      gEdges.selectAll('path.link').classed('on', (e) => hits(e, id));
+      bracket.classed('on', ['models', 'cache', 'w0', 'w1'].includes(id));
+    };
+
+    return ({ width }) => {
+      const narrow = width < 620;
+      const pad = 12, zh = 40, bh = 44, gap = 10;
+      let H;
+      const pos = {};
+      if (!narrow) {
+        const colGap = 56, zw = (width - 2 * colGap) / 3;
+        const row = (k) => zh + k * (bh + gap);
+        H = row(4) - gap + pad;
+        zones.forEach((z, i) => { z.x = i * (zw + colGap); z.y = 0; z.w = zw; z.h = H; });
+        // /dev/shm only spans its single box, so the weight and cache edges pass below it.
+        zones[1].h = row(1) - gap + pad;
+        const rows = { tar: 0, models: 1.7, cache: 2.7, venv: 0, api: 0, engine: 1, w0: 2, w1: 3 };
+        boxes.forEach((b) => {
+          const z = zones.find((zz) => zz.id === b.zone);
+          pos[b.id] = { x: z.x + pad, y: row(rows[b.id]), w: z.w - 2 * pad, h: bh };
+        });
+      } else {
+        let y = 0;
+        const vgap = 46;
+        zones.forEach((z) => {
+          const list = boxes.filter((b) => b.zone === z.id);
+          z.x = 0; z.y = y; z.w = width;
+          z.h = zh + list.length * (bh + gap) - gap + pad;
+          list.forEach((b, i) => { pos[b.id] = { x: pad, y: y + zh + i * (bh + gap), w: width - 2 * pad, h: bh }; });
+          y += z.h + vgap;
+        });
+        H = y - vgap;
+      }
+      svg.attr('viewBox', `0 0 ${width} ${H}`).attr('height', H);
+
+      const zg = gZones.selectAll('g').data(zones).join((en) => {
+        const g = en.append('g').attr('class', 'zone');
+        g.append('rect').attr('rx', 10);
+        g.append('text').attr('class', 'zt');
+        g.append('text').attr('class', 'zs');
+        return g;
+      });
+      zg.select('rect').attr('x', (z) => z.x).attr('y', (z) => z.y).attr('width', (z) => z.w).attr('height', (z) => z.h);
+      zg.select('.zt').attr('x', (z) => z.x + pad).attr('y', (z) => z.y + 18).text((z) => z.title);
+      zg.select('.zs').attr('x', (z) => z.x + pad).attr('y', (z) => z.y + 32).text((z) => z.sub);
+
+      // Weights and compile cache feed both GPU workers: one bracket in front of them.
+      const bx = pos.w0.x - 10;
+      pos.workers = narrow ? pos.w0 : { x: bx - 1, y: pos.w0.y + bh / 2, w: 1, h: pos.w1.y - pos.w0.y };
+      bracket.attr('d', narrow ? null
+        : `M${pos.w0.x},${pos.w0.y + bh / 2} H${bx} V${pos.w1.y + bh / 2} H${pos.w1.x}`);
+      const anchor = (id, side) => {
+        const p = pos[id];
+        if (side === 'out') return narrow ? [p.x + p.w - 30, p.y + p.h] : [p.x + p.w, p.y + p.h / 2];
+        return narrow ? [p.x + p.w - 30, p.y] : [p.x, p.y + p.h / 2];
+      };
+      const pathFor = (e) => {
+        const [x1, y1] = anchor(e.s, 'out');
+        const [x2, y2] = anchor(e.t, 'in');
+        if (!narrow) { const mx = (x1 + x2) / 2; return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`; }
+        // Narrow: route along the right margin.
+        const rx = width - 4;
+        return `M${pos[e.s].x + pos[e.s].w},${pos[e.s].y + bh / 2} C${rx},${pos[e.s].y + bh / 2} ${rx},${pos[e.t].y + bh / 2} ${pos[e.t].x + pos[e.t].w},${pos[e.t].y + bh / 2}`;
+      };
+      const links = gEdges.selectAll('path.link').data(edges).join('path').attr('class', 'edge link').attr('d', pathFor)
+        .classed('on', (e) => hits(e, active));
+      // Label each edge a little after it leaves its source, where the lines are still apart.
+      const at = new Map();
+      links.each(function (e) {
+        if (!e.l || narrow) return;
+        const f = e.s === 'tar' || e.s === 'venv' ? 0.5 : 0.3;
+        const pt = this.getPointAtLength(this.getTotalLength() * f);
+        at.set(e, pt);
+      });
+      gLabels.selectAll('text').data(narrow ? [] : edges.filter((e) => e.l)).join('text').attr('class', 'elabel')
+        .attr('text-anchor', 'middle')
+        .attr('x', (e) => at.get(e).x)
+        .attr('y', (e) => at.get(e).y - 7)
+        .text((e) => e.l);
+
+      const bg = gBoxes.selectAll('g.box').data(boxes, (b) => b.id).join((en) => {
+        const g = en.append('g').attr('class', 'box').attr('tabindex', 0).attr('role', 'button')
+          .attr('aria-label', (b) => `${b.t}, ${b.s}`);
+        g.append('rect').attr('rx', 7);
+        g.append('text').attr('class', 'bt');
+        g.append('text').attr('class', 'bs');
+        g.on('pointerenter focus', (event, b) => setActive(b.id))
+          .on('pointerleave blur', () => setActive(null))
+          .on('click', (event, b) => setActive(b.id));
+        return g;
+      });
+      bg.classed('on', (b) => b.id === active);
+      bg.select('rect').attr('x', (b) => pos[b.id].x).attr('y', (b) => pos[b.id].y).attr('width', (b) => pos[b.id].w).attr('height', bh);
+      bg.select('.bt').attr('x', (b) => pos[b.id].x + 10).attr('y', (b) => pos[b.id].y + 18).text((b) => b.t);
+      bg.select('.bs').attr('x', (b) => pos[b.id].x + 10).attr('y', (b) => pos[b.id].y + 34).text((b) => b.s);
+      // Shrink any label that is wider than its box (long model folders at text width).
+      const fit = (sel, room, base) => sel.each(function () {
+        const t = d3.select(this).style('font-size', null);
+        let fs = base;
+        while (this.getComputedTextLength() > room(this) && fs > 8.5) { fs -= 0.5; t.style('font-size', `${fs}px`); }
+      });
+      fit(bg.select('.bt'), (el) => pos[d3.select(el).datum().id].w - 20, 12);
+      fit(bg.select('.bs'), (el) => pos[d3.select(el).datum().id].w - 20, 11);
+      fit(zg.select('.zs'), (el) => d3.select(el).datum().w - 2 * pad, 11);
+    };
+  });
+</script>
+</div></div><figcaption class="html-embed__desc" style="text-align:left">Hover over or tab to a box to read what it holds. Only the left column is on Lustre, and it contains a few dozen large files.</figcaption></figure>
+<h3 id="1-keep-the-venv-as-one-tar-file-on-fast">1. Keep the venv as one tar file on <code>$FAST</code><a class="h-anchor" aria-label="Link to this section" href="#1-keep-the-venv-as-one-tar-file-on-fast"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>This is what the build job from the previous section already does. The tar file is uncompressed, so for Lustre reading it is one long stream of data, which it handles well. A compressed archive would be smaller, but every job would then spend CPU time decompressing it, while the plain tar unpacks in a few seconds.</p>
+<p><code>$FAST</code> belongs to the project, so everyone in it can use the same copy, and files there are not deleted after 40 days like on <code>$SCRATCH</code>. The model weights go next to the tar, in a <code>models/</code> folder.</p>
+<h3 id="2-unpack-it-into-devshm-at-the-start-of-every-job">2. Unpack it into <code>/dev/shm</code> at the start of every job<a class="h-anchor" aria-label="Link to this section" href="#2-unpack-it-into-devshm-at-the-start-of-every-job"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p><code>/dev/shm</code> is a folder that exists on every Linux machine and lives in RAM. On a Booster node it can hold up to 252 GB. Each job unpacks the tar there before starting vLLM, which takes about 7 seconds, and then uses the unpacked copy:</p>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/shm/</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${USER}</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${SLURM_JOB_ID}          </span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># a folder for this job only</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">mkdir</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">tar</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -C</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -xf</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$FAST</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/vllm-runtime/venv-vllm-0.29.0.tar&quot;</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VIRTUAL_ENV</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/venv-vllm-0.29.0&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> PATH</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/venv-vllm-0.29.0/bin:</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$PATH</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span></span>
+<span class="line"></span></code></pre></div>
+<p>After this, Python finds its files in memory, and each vLLM process imports torch and vLLM in a few seconds.</p>
+<aside class="sidenote"> <p>The job’s own temporary folder, <code>$TMPDIR</code>, is also in RAM on the Booster, but CINECA fixes its size at 10 GB, which is too small for the venv.</p> </aside> 
+<p>Moving a venv to another folder usually breaks it, but here it works. Python finds out which environment it is in by looking for a file called <code>pyvenv.cfg</code> one folder above the <code>bin/python</code> it was started from, wherever that folder is, and the venv’s <code>bin/python</code> is just a link to the Python module (this is why the modules have to match). The only files that still contain the old path are small launcher scripts such as <code>hf</code> or <code>ninja</code>, and the job script fixes their first line after unpacking.</p>
+<h3 id="3-read-the-weights-eagerly-from-fast">3. Read the weights eagerly from <code>$FAST</code><a class="h-anchor" aria-label="Link to this section" href="#3-read-the-weights-eagerly-from-fast"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>The weight files are large, so they can stay on Lustre. What changes is how vLLM reads them: one flag tells it to read each file from start to end instead of memory-mapping it.</p>
+<div class="code-card no-copy"><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">--safetensors-load-strategy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> eager</span></span>
+<span class="line"></span></code></pre></div>
+<p>With this flag the 53 GB of Qwen3.8-27B loaded in 85 seconds in the test job and in 78 seconds in a later 8-node job, compared with anywhere between 42 and 619 seconds before.</p>
+<h3 id="4-keep-the-compile-cache-on-fast">4. Keep the compile cache on <code>$FAST</code><a class="h-anchor" aria-label="Link to this section" href="#4-keep-the-compile-cache-on-fast"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>The first time vLLM starts a model, <code>torch.compile</code> spends about 50 seconds generating GPU code and saves the result in a cache folder, which is in <code>$HOME</code> by default. Pointing it to <code>$FAST</code> lets all the project’s jobs share it:</p>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VLLM_CACHE_ROOT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$FAST/vllm-runtime/cache/vllm</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> XDG_CACHE_HOME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$FAST/vllm-runtime/cache</span></span>
+<span class="line"></span></code></pre></div>
+<p>When a later job finds the compiled code in the cache, compilation drops to a few seconds: 4 seconds in one of my runs. The cache depends on the model’s path and settings, so it only helps jobs that start the same model in the same way.</p>
+<h3 id="how-much-memory-to-request">How much memory to request<a class="h-anchor" aria-label="Link to this section" href="#how-much-memory-to-request"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>Everything in <code>/dev/shm</code> uses the node’s RAM, and Slurm counts it against the memory your job asked for, so a job that asks for too little gets killed while it loads the weights. This is what I measured and what I request:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="table-scroll"><table><thead><tr><th></th><th>Half node (2 GPUs)</th><th>Full node (4 GPUs)</th></tr></thead><tbody><tr><td>Venv in <code>/dev/shm</code></td><td>11 GB</td><td>11 GB (unpacked once, shared)</td></tr><tr><td>vLLM processes</td><td>about 45 GB</td><td>about 90 GB (two servers)</td></tr><tr><td><code>--mem</code> I request</td><td>240 GB</td><td>480 GB</td></tr></tbody></table></div>
+<div class="note note--danger" data-astro-cid-qg6lmfty> <!-- When there's a title, emoji is inline with title -->
+    <div class="note__body" data-astro-cid-qg6lmfty> <div class="note__header" data-astro-cid-qg6lmfty>  <div class="note__title" data-astro-cid-qg6lmfty>Clean up /dev/shm yourself</div> </div> <div class="note__content" data-astro-cid-qg6lmfty> <p>CINECA’s documentation does not say how <code>/dev/shm</code> is handled on the Booster, for example whether it is emptied when a job ends. So unpack into a folder named after your job and delete it in a <code>trap</code> that runs when the script exits, so the next job on the node finds its memory free:</p><br/><br/><code>trap ‘rm -rf “$LOCAL”’ EXIT TERM INT</code><br/><br/><p>A job killed with <code>SIGKILL</code>, for example when it runs out of time, may skip the trap, so leave a few minutes before the time limit and let the script end on its own.</p> </div> </div> </div> 
+<p>With these four changes, the server in the replay above was ready after 4 minutes 42 seconds: 7 seconds to unpack, 3 to import, 86 for the weights, 50 to compile, and most of the rest for vLLM’s warm-up on the GPUs.</p>
+<h2 id="running-a-server">Running a server<a class="h-anchor" aria-label="Link to this section" href="#running-a-server"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>With the venv on <code>$FAST</code>, two jobs are left: one that downloads the model, again on the CPU-only partition, and the GPU job that serves it.</p>
+<h3 id="downloading-a-model">Downloading a model<a class="h-anchor" aria-label="Link to this section" href="#downloading-a-model"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">MODEL</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">Qwen/Qwen3.8-27B</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> REVISION</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0"> \</span></span>
+<span class="line"><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">  sbatch</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --account=</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&lt;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">YOUR_PROJECT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> download_model.slurm</span></span>
+<span class="line"></span></code></pre></div>
+<p>The revision is the Hub commit of the snapshot I used, so you get exactly the same weights; any commit listed on a model’s page works. The script borrows the <code>hf</code> command from the tar built earlier, downloads into <code>$FAST/vllm-runtime/models/Qwen--Qwen3.8-27B</code>, and checks that every weight file listed in the model’s index arrived. In my test, the 9 GB Qwen3.5-4B downloaded in less than a minute.</p>
+<p>Some models, such as Gemma, are gated: you have to accept their licence on the Hub and log in. Run <code>hf auth login</code> once on a login node. The token stays in your own <code>~/.cache/huggingface</code>, so it never needs to appear in a script, which matters because <code>$FAST</code> is readable by the whole project. For transfers of hundreds of gigabytes, CINECA also has dedicated data-mover nodes, described in its storage documentation.</p>
+<h3 id="starting-the-server">Starting the server<a class="h-anchor" aria-label="Link to this section" href="#starting-the-server"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<div class="code-card no-copy"><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sbatch</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --account=</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&lt;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">YOUR_PROJECT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> serve_vllm.slurm</span></span>
+<span class="line"></span></code></pre></div>
+<p>This is a 30-minute job in the debug QoS on half a node. If everything works, its output file ends like this, with your own timestamps:</p>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="text"><code><span class="line"><span>[...] +0s unpack venv into /dev/shm/&lt;user&gt;-&lt;jobid&gt;</span></span>
+<span class="line"><span>[...] +7s venv ready</span></span>
+<span class="line"><span>[...] +8s launch vLLM</span></span>
+<span class="line"><span>[...] +282s server ready</span></span>
+<span class="line"><span>{&quot;id&quot;:&quot;chatcmpl-...&quot;,&quot;model&quot;:&quot;Qwen/Qwen3.8-27B&quot;,&quot;choices&quot;:[{&quot;message&quot;:{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;Rome&quot;, ...</span></span>
+<span class="line"><span>[...] +283s test request done</span></span>
+<span class="line"><span></span></span></code></pre></div>
+<p>The server’s own log goes to <code>vllm-&lt;jobid&gt;.log</code>, next to the output file. If the server takes more than a minute to write its first line there, Python is importing from Lustre somewhere, and the first thing to check is that <code>PATH</code> points to the copy in <code>/dev/shm</code>.</p>
+<p>The script stops after the test request. Your own program goes at the end, and it sends its requests to <code>http://127.0.0.1:18000/v1</code> like it would to any OpenAI-compatible API. The server listens only on <code>127.0.0.1</code>, so only programs running inside the same job can reach it. When your program finishes the job ends, the GPUs are released and the <code>trap</code> empties <code>/dev/shm</code>. The debug QoS is meant for tests, so for longer runs change the QoS and time limit, or use the builder below.</p>
+<details class="accordion" data-astro-cid-oqjbs5yv> <summary class="accordion__summary" data-astro-cid-oqjbs5yv> <span class="accordion__title" data-astro-cid-oqjbs5yv>The full serve_vllm.slurm</span> <svg class="accordion__chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" data-astro-cid-oqjbs5yv> <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-astro-cid-oqjbs5yv></path> </svg> </summary> <div class="accordion__content-wrapper" data-astro-cid-oqjbs5yv> <div class="accordion__content" data-astro-cid-oqjbs5yv> <div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="bash"><code><span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#!/bin/bash</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --job-name=vllm-qwen</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --partition=boost_usr_prod</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --qos=boost_qos_dbg</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --nodes=1</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --ntasks=1</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --cpus-per-task=16</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --gres=gpu:2</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --mem=240G</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --time=00:30:00</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#SBATCH --output=%x-%j.out</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">set</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -euo</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> pipefail</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">T0</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$(</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">date</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> +%s</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">echo</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;[$(</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">date</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -Is</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">)] +$(( </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">$(date</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> +%s) - T0 ))s </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">$*</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; }</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">module</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> purge</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">module</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> load</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> gcc/12.2.0</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> python/3.11.7</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> cuda/12.2</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">RUNTIME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${RUNTIME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">:-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$FAST</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">/</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">vllm-runtime}</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">NAME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">venv-vllm-0.29.0</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/shm/</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${USER}</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${SLURM_JOB_ID}       </span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># per-job folder in RAM</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VENV</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${LOCAL}</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${NAME}</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">MODEL_DIR</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${RUNTIME}</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/models/Qwen--Qwen3.8-27B</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PORT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${PORT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">:-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">18000}</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_LOG</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">vllm-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${SLURM_JOB_ID}</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">.log</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">cleanup</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  [[ </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">-n</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_PID</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">:-</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> ]] &amp;&amp; </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">kill</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_PID</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> 2&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/null</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> &amp;&amp; </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">wait</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_PID</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> 2&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/null</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">  rm</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -rf</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">trap</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> cleanup</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> EXIT</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> TERM</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> INT</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;unpack venv into ${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">mkdir</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">tar</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -C</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">LOCAL</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -xf</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">RUNTIME</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">NAME</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}.tar&quot;</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">for</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> f </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">in</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VENV</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;/bin/*</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">do</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  [[ </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">-f</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">f</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> ]] &amp;&amp; </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">head</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 200</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">f</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> |</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0"> head</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -1</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> |</span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0"> grep</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -q</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;^#!.*/${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">NAME</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/bin/python&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">    &amp;&amp; </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">sed</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;1s|^#!.*|#!${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VENV</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/bin/python|&quot;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">f</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">done</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> ||</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">   # grep returns 1 on no match; without this, set -e ends the job</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VIRTUAL_ENV</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VENV</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> PATH</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">&quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VENV</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/bin:${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PATH</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;venv ready&quot;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> HF_HOME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${RUNTIME}/hf-cache HF_HUB_OFFLINE</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">1</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> TRANSFORMERS_OFFLINE</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">1</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VLLM_CACHE_ROOT</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${RUNTIME}/cache/vllm XDG_CACHE_HOME</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">${RUNTIME}/cache</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VLLM_USE_FLASHINFER_SAMPLER</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">0</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">      # its JIT needs nvcc 12.9; the module is 12.2</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> VLLM_ENGINE_READY_TIMEOUT_S</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">1500</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">   # default 600 s is tight for big jobs</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> TOKENIZERS_PARALLELISM</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">false PYTHONUNBUFFERED</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">1</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> OMP_NUM_THREADS</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">8</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">mkdir</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">HF_HOME</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">VLLM_CACHE_ROOT</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;launch vLLM&quot;</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">python</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -m</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> vllm.entrypoints.openai.api_server</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --model</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">MODEL_DIR</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --served-model-name</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> Qwen/Qwen3.8-27B</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --host</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 127.0.0.1</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --port</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PORT</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --dtype</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> bfloat16</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --tensor-parallel-size</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --max-model-len</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 65536</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --max-num-seqs</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 48</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --gpu-memory-utilization</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 0.90</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --reasoning-parser</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> qwen3</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --default-chat-template-kwargs</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &#39;{&quot;enable_thinking&quot;:true}&#39;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --limit-mm-per-prompt</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &#39;{&quot;image&quot;:0,&quot;video&quot;:0,&quot;audio&quot;:0}&#39;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  --safetensors-load-strategy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> eager</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">  &gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_LOG</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> 2&gt;&amp;1</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> &amp;</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_PID</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">$!</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">u</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">ntil</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> curl</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --silent</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --fail</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;http://127.0.0.1:${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PORT</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/v1/models&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/null</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">do</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">  if</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> !</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> kill</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -0</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_PID</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> 2&gt;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">/dev/null</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; </span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">then</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">    stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;vLLM exited during start-up&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; </span><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">tail</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -40</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">SERVER_LOG</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}&quot;</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">; </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">exit</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">  fi</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">  sleep</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 5</span></span>
+<span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">done</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;server ready&quot;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">curl</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --silent</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --show-error</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --max-time</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 300</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;http://127.0.0.1:${</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">PORT</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">}/v1/chat/completions&quot;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  -H</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &#39;Content-Type: application/json&#39;</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  -d</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &#39;{&quot;model&quot;:&quot;Qwen/Qwen3.8-27B&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;What is the capital of Italy? Answer in one word.&quot;}],&quot;max_tokens&quot;:32,&quot;temperature&quot;:0,&quot;chat_template_kwargs&quot;:{&quot;enable_thinking&quot;:false}}&#39;</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">echo</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">stamp</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> &quot;test request done&quot;</span></span>
+<span class="line"></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"># Your work goes here, for example:</span></span>
+<span class="line"><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D">#   python my_client.py --base-url &quot;http://127.0.0.1:${PORT}/v1&quot;</span></span>
+<span class="line"></span></code></pre></div> </div> </div> </details>  
+<h3 id="writing-your-own-job-script">Writing your own job script<a class="h-anchor" aria-label="Link to this section" href="#writing-your-own-job-script"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>For a different model, a full node with two servers, or several nodes, the builder below writes the job script for you from the same pieces. It also warns you about two easy mistakes: asking a QoS for more than it allows, and asking for too little memory for the venv in <code>/dev/shm</code>.</p>
+<figure class="html-embed html-embed--wide" id="d3-job-builder"><figcaption class="html-embed__title" style="text-align:left">Build a vLLM job script for the Booster</figcaption><div class="html-embed__card"><div id="frag-gpqk0ytvbs4"><div class="d3-job-builder"></div>
+<style>
+  .d3-job-builder { position: relative; color: var(--text-color); font-size: 13px; }
+  .d3-job-builder .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+  .d3-job-builder .field { display: flex; flex-direction: column; gap: 4px; }
+  .d3-job-builder .field label { font-weight: 600; font-size: 12px; }
+  .d3-job-builder .field .hint { color: var(--muted-color); font-size: 11.5px; line-height: 1.35; }
+  .d3-job-builder select, .d3-job-builder input[type="number"] {
+    font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border-color);
+    background: var(--surface-bg); color: var(--text-color); min-width: 0; box-sizing: border-box;
+  }
+  .d3-job-builder input[type="range"] { accent-color: var(--primary-color); }
+  .d3-job-builder select:focus-visible, .d3-job-builder input:focus-visible, .d3-job-builder button:focus-visible {
+    outline: 2px solid var(--primary-color); outline-offset: 2px;
+  }
+  .d3-job-builder .mem-row { display: flex; align-items: center; gap: 8px; }
+  .d3-job-builder .mem-row input { flex: 1; }
+  .d3-job-builder .mem-val { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+  .d3-job-builder .budget { margin: 4px 0 12px; }
+  .d3-job-builder .budget-title { font-weight: 600; font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .d3-job-builder .bar { position: relative; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--text-color) 7%, transparent); }
+  .d3-job-builder .bar > div { height: 100%; }
+  .d3-job-builder .bar .limit { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-color); }
+  .d3-job-builder .bar-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; font-size: 11.5px; color: var(--muted-color); }
+  .d3-job-builder .bar-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .d3-job-builder .sw { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  .d3-job-builder .checks { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 4px; }
+  .d3-job-builder .checks li { padding: 6px 10px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; }
+  .d3-job-builder .checks li.ok { background: color-mix(in srgb, var(--primary-color) 9%, transparent); }
+  .d3-job-builder .checks li.warn { background: color-mix(in srgb, #d97706 14%, transparent); }
+  .d3-job-builder .checks li.bad { background: color-mix(in srgb, var(--danger-color, #dc2626) 14%, transparent); }
+  .d3-job-builder .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .d3-job-builder .stat { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); }
+  .d3-job-builder .stat .k { font-size: 11px; color: var(--muted-color); }
+  .d3-job-builder .stat .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .d3-job-builder .tabs { display: flex; gap: 6px; align-items: center; margin-bottom: 0; flex-wrap: wrap; }
+  .d3-job-builder .tabs button {
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 5px 12px; border-radius: 8px 8px 0 0;
+    border: 1px solid var(--border-color); border-bottom: none; background: transparent; color: var(--muted-color);
+  }
+  .d3-job-builder .tabs button.on { background: var(--code-bg, var(--surface-bg)); color: var(--text-color); }
+  .d3-job-builder .tabs .copy { margin-left: auto; border-radius: 8px; border-bottom: 1px solid var(--border-color); color: var(--text-color); }
+  .d3-job-builder pre.script {
+    margin: 0 !important; padding: 12px 14px !important; border-radius: 0 8px 8px 8px; max-height: 420px; overflow: auto;
+    background: var(--code-bg, var(--surface-bg)); border: 1px solid var(--border-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.5; white-space: pre;
+  }
+  .d3-job-builder .submit { margin-top: 8px; font-size: 12px; color: var(--muted-color); }
+  .d3-job-builder .submit code { font-size: 11.5px; }
+</style>
+<script>
+  Embed.mount('d3-job-builder', (ctx) => {
+    const { root } = ctx;
+    const uid = Math.random().toString(36).slice(2, 8);
+
+    // Models staged and started with this recipe (Nov 2026). Sizes measured on $FAST.
+    // Start-up: ready after about 3.0-3.3 min (1-GPU models) and 4.6-4.7 min (27B / 26B-A4B), measured.
+    const MODELS = [
+      { id: 'Qwen/Qwen3.8-27B', dir: 'Qwen--Qwen3.8-27B', gb: 53, tp: 2, parser: 'qwen3', seqs: 48, start: 4.7, oldStart: 18.6 },
+      { id: 'google/gemma-4-26B-A4B-it', dir: 'google--gemma-4-26B-A4B-it', gb: 49, tp: 2, parser: 'gemma4', seqs: 128, start: 4.6 },
+      { id: 'google/gemma-4-12B-it', dir: 'google--gemma-4-12B-it', gb: 23, tp: 1, parser: 'gemma4', seqs: 64, start: 3.2 },
+      { id: 'Qwen/Qwen3.5-9B', dir: 'Qwen--Qwen3.5-9B', gb: 18, tp: 1, parser: 'qwen3', seqs: 128, start: 3.2 },
+      { id: 'google/gemma-4-E4B-it', dir: 'google--gemma-4-E4B-it', gb: 15, tp: 1, parser: 'gemma4', seqs: 128, start: 3.2 },
+      { id: 'Qwen/Qwen3.5-4B', dir: 'Qwen--Qwen3.5-4B', gb: 9, tp: 1, parser: 'qwen3', seqs: 128, start: 3.2 },
+    ];
+    // Leonardo Booster QoS limits, from CINECA's Leonardo user guide.
+    const QOS = {
+      dbg: { label: 'Debug (boost_qos_dbg)', qosLine: 'boost_qos_dbg', minN: 1, maxN: 8, maxH: 0.5,
+        hint: '30 min, up to 8 nodes, 2 jobs per user. Highest priority: best for tests and short runs.' },
+      normal: { label: 'Normal (boost_usr_prod)', qosLine: null, minN: 1, maxN: 64, maxH: 24,
+        hint: 'Up to 24 h and 64 nodes. Long single-node jobs can wait days in the queue.' },
+      bprod: { label: 'Big production (boost_qos_bprod)', qosLine: 'boost_qos_bprod', minN: 65, maxN: 256, maxH: 24,
+        hint: 'At least 65 full nodes, up to 256, 24 h. A 65-node job of mine started within about half an hour.' },
+    };
+    const VENV_GB = 11;
+    const RSS_PER_WEIGHT = 45 / 53;   // measured: one Qwen3.8-27B server = 45 GB RSS for 53 GB of weights
+
+    const s = { model: 0, gpus: 2, qos: 'dbg', nodes: 1, hours: 0.5, mem: 240, tab: 'job' };
+
+    // ---------- controls ----------
+    const grid = d3.select(root).append('div').attr('class', 'grid');
+    const field = (label, id, hint) => {
+      const f = grid.append('div').attr('class', 'field');
+      f.append('label').attr('for', `${id}-${uid}`).text(label);
+      const slot = f.append('div');
+      const h = f.append('div').attr('class', 'hint').text(hint || '');
+      return { slot, h };
+    };
+    const fModel = field('Model', 'model');
+    const selModel = fModel.slot.append('select').attr('id', `model-${uid}`).style('width', '100%');
+    MODELS.forEach((m, i) => selModel.append('option').attr('value', i).text(`${m.id} (${m.gb} GB)`));
+    const fGpus = field('GPUs per node', 'gpus');
+    const selGpus = fGpus.slot.append('select').attr('id', `gpus-${uid}`).style('width', '100%');
+    selGpus.append('option').attr('value', 2).text('2 GPUs (half node)');
+    selGpus.append('option').attr('value', 4).text('4 GPUs (full node)');
+    const fQos = field('Queue (QoS)', 'qos');
+    const selQos = fQos.slot.append('select').attr('id', `qos-${uid}`).style('width', '100%');
+    Object.entries(QOS).forEach(([k, q]) => selQos.append('option').attr('value', k).text(q.label));
+    const fNodes = field('Nodes', 'nodes');
+    const inNodes = fNodes.slot.append('input').attr('type', 'number').attr('id', `nodes-${uid}`).attr('min', 1).attr('max', 256).style('width', '100%');
+    const fTime = field('Wall time (hours)', 'time');
+    const inTime = fTime.slot.append('input').attr('type', 'number').attr('id', `time-${uid}`).attr('min', 0.25).attr('max', 24).attr('step', 0.25).style('width', '100%');
+    const fMem = field('Memory per node (--mem)', 'mem', 'Booster nodes have 512 GB of RAM.');
+    const memRow = fMem.slot.append('div').attr('class', 'mem-row');
+    const inMem = memRow.append('input').attr('type', 'range').attr('id', `mem-${uid}`).attr('min', 16).attr('max', 490).attr('step', 2);
+    const memVal = memRow.append('span').attr('class', 'mem-val');
+
+    const budget = d3.select(root).append('div').attr('class', 'budget');
+    const checks = d3.select(root).append('ul').attr('class', 'checks').attr('aria-live', 'polite');
+    const stats = d3.select(root).append('div').attr('class', 'stats');
+    const tabs = d3.select(root).append('div').attr('class', 'tabs');
+    const pre = d3.select(root).append('pre').attr('class', 'script').attr('tabindex', 0).attr('aria-label', 'Generated job script');
+    const submit = d3.select(root).append('div').attr('class', 'submit');
+
+    const sync = () => {
+      selModel.property('value', s.model); selGpus.property('value', s.gpus); selQos.property('value', s.qos);
+      inNodes.property('value', s.nodes); inTime.property('value', s.hours); inMem.property('value', s.mem);
+    };
+    selModel.on('change', function () { s.model = +this.value; if (MODELS[s.model].tp > s.gpus) s.gpus = MODELS[s.model].tp; sync(); ctx.rerender(); });
+    selGpus.on('change', function () {
+      s.gpus = +this.value;
+      s.mem = s.gpus === 4 ? Math.max(s.mem, 480) : Math.min(s.mem, 240);
+      sync(); ctx.rerender();
+    });
+    selQos.on('change', function () {
+      s.qos = this.value; const q = QOS[s.qos];
+      s.nodes = Math.min(q.maxN, Math.max(q.minN, s.nodes)); s.hours = Math.min(q.maxH, s.hours || q.maxH);
+      if (s.qos === 'bprod') { s.gpus = 4; s.mem = Math.max(s.mem, 480); }
+      if (s.qos === 'dbg') s.hours = 0.5;
+      sync(); ctx.rerender();
+    });
+    inNodes.on('input', function () { s.nodes = Math.max(1, Math.round(+this.value || 1)); ctx.rerender(); });
+    inTime.on('input', function () { s.hours = Math.max(0.25, +this.value || 0.25); ctx.rerender(); });
+    inMem.on('input', function () { s.mem = +this.value; ctx.rerender(); });
+    sync();
+
+    let scripts = {};
+    const tabBtns = {};
+    ['job', 'node'].forEach((k) => {
+      tabBtns[k] = tabs.append('button').attr('type', 'button').on('click', () => { s.tab = k; ctx.rerender(); });
+    });
+    const copyBtn = tabs.append('button').attr('type', 'button').attr('class', 'copy').text('Copy');
+    copyBtn.on('click', async () => {
+      try { await navigator.clipboard.writeText(scripts[s.tab] || ''); copyBtn.text('Copied'); }
+      catch { copyBtn.text('Select and copy'); }
+      setTimeout(() => copyBtn.text('Copy'), 1400);
+    }, { signal: ctx.signal });
+
+    ctx.describe('Interactive job-script builder for vLLM on Leonardo Booster: pick a model, GPUs per node, queue, nodes, wall time and memory; it checks the request against the queue limits and the memory budget and prints the Slurm script.');
+
+    // ---------- script generation ----------
+    const hhmm = (h) => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`; };
+    const serverBlock = (m, gpuList, port, indent) => {
+      const i = indent;
+      return [
+        `${i}CUDA_VISIBLE_DEVICES=${gpuList} python -m vllm.entrypoints.openai.api_server \\`,
+        `${i}  --model "\${RUNTIME}/models/${m.dir}" --served-model-name ${m.id} \\`,
+        `${i}  --host 127.0.0.1 --port ${port} \\`,
+        `${i}  --dtype bfloat16 --tensor-parallel-size ${m.tp} \\`,
+        `${i}  --max-model-len 65536 --max-num-seqs ${m.seqs} --gpu-memory-utilization 0.90 \\`,
+        `${i}  --reasoning-parser ${m.parser} \\`,
+        `${i}  --limit-mm-per-prompt '{"image":0,"video":0,"audio":0}' \\`,
+        `${i}  --safetensors-load-strategy eager \\`,
+        `${i}  > "vllm-\${SLURM_JOB_ID}-\$(hostname -s)-${port}.log" 2>&1 &`,
+        `${i}PIDS+=($!)`,
+      ].join('\n');
+    };
+    const nodeBody = (m, nServers) => {
+      const servers = d3.range(nServers).map((k) => {
+        const gpus = d3.range(k * m.tp, (k + 1) * m.tp).join(',');
+        return serverBlock(m, gpus, 18000 + k, '');
+      }).join('\n\n');
+      const ports = d3.range(nServers).map((k) => 18000 + k).join(' ');
+      return `module purge
+module load gcc/12.2.0 python/3.11.7 cuda/12.2
+
+RUNTIME=\${RUNTIME:-$FAST/vllm-runtime}
+NAME=venv-vllm-0.29.0
+LOCAL=/dev/shm/\${USER}-\${SLURM_JOB_ID}
+VENV=\${LOCAL}/\${NAME}
+PIDS=()
+cleanup() { kill "\${PIDS[@]}" 2>/dev/null; wait 2>/dev/null; rm -rf "\${LOCAL}"; }
+trap cleanup EXIT TERM INT
+
+# 1. One tar from $FAST into RAM (about 7 s for 11 GB)
+mkdir -p "\${LOCAL}" && tar -C "\${LOCAL}" -xf "\${RUNTIME}/\${NAME}.tar"
+export VIRTUAL_ENV="\${VENV}" PATH="\${VENV}/bin:\${PATH}"
+
+# 2. Offline Hub, persistent compile cache, Leonardo-specific fixes
+export HF_HOME=\${RUNTIME}/hf-cache HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+export VLLM_CACHE_ROOT=\${RUNTIME}/cache/vllm XDG_CACHE_HOME=\${RUNTIME}/cache
+export VLLM_USE_FLASHINFER_SAMPLER=0 VLLM_ENGINE_READY_TIMEOUT_S=1500
+export TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1 OMP_NUM_THREADS=8
+
+# 3. ${nServers === 1 ? 'One server' : nServers + ' servers'} (${m.tp} GPU${m.tp > 1 ? 's' : ''} each, tensor parallel ${m.tp})
+${servers}
+
+# 4. Wait until every server answers
+for port in ${ports}; do
+  until curl -sf "http://127.0.0.1:\${port}/v1/models" >/dev/null; do sleep 5; done
+done
+echo "ready after $SECONDS s"
+
+# 5. Your client goes here, then the trap stops the servers and empties /dev/shm
+# python my_client.py --ports ${ports}`;
+    };
+    const header = (q, n, cpus, extra) => [
+      '#!/bin/bash',
+      '#SBATCH --job-name=vllm',
+      '#SBATCH --account=<YOUR_PROJECT>',
+      '#SBATCH --partition=boost_usr_prod',
+      ...(q.qosLine ? [`#SBATCH --qos=${q.qosLine}`] : []),
+      `#SBATCH --nodes=${n}`,
+      '#SBATCH --ntasks-per-node=1',
+      `#SBATCH --cpus-per-task=${cpus}`,
+      `#SBATCH --gres=gpu:${s.gpus}`,
+      `#SBATCH --mem=${s.mem}G`,
+      `#SBATCH --time=${hhmm(s.hours)}`,
+      '#SBATCH --output=%x-%j.out',
+      ...(extra || []),
+    ].join('\n');
+
+    return ({ width }) => {
+      const m = MODELS[s.model];
+      const q = QOS[s.qos];
+      const nServers = Math.floor(s.gpus / m.tp);
+      const cpus = s.gpus === 4 ? 32 : 16;
+      const rss = Math.round(m.gb * RSS_PER_WEIGHT);
+      const need = VENV_GB + nServers * rss;
+      const recommended = Math.ceil(need * 1.6 / 10) * 10;
+
+      fModel.h.text(`Tensor parallel ${m.tp}: ${m.tp === 1 ? 'one GPU' : 'two GPUs'} per server. Starts in about ${m.start} min with this recipe.`);
+      fGpus.h.text(s.gpus === 2 ? 'Other jobs may share the node: /dev/shm is shared too.' : 'The node is yours; ' + nServers + ' server' + (nServers > 1 ? 's' : '') + ' side by side.');
+      fQos.h.text(q.hint);
+      fNodes.h.text(`Allowed here: ${q.minN === q.maxN ? q.minN : q.minN + '–' + q.maxN}.`);
+      fTime.h.text(`Maximum here: ${q.maxH < 1 ? '30 min' : q.maxH + ' h'}.`);
+      memVal.text(`${s.mem} GB`);
+
+      // Memory budget bar
+      const pal = ctx.colors('categorical', 3);
+      const scaleMax = 512;
+      const pct = (v) => `${Math.min(100, (v / scaleMax) * 100)}%`;
+      budget.html(`
+        <div class="budget-title"><span>Memory per node</span><span>${need} GB needed, ${s.mem} GB requested</span></div>
+        <div class="bar" role="img" aria-label="Memory budget: ${VENV_GB} GB of venv in /dev/shm, ${nServers * rss} GB of vLLM processes, ${s.mem} GB requested out of 512 GB">
+          <div style="width:${pct(VENV_GB)};background:${pal[0]}"></div>
+          <div style="width:${pct(nServers * rss)};background:${pal[1]}"></div>
+          <span class="limit" style="left:calc(${pct(s.mem)} - 1px)"></span>
+        </div>
+        <div class="bar-legend">
+          <span><span class="sw" style="background:${pal[0]}"></span>venv in /dev/shm (${VENV_GB} GB)</span>
+          <span><span class="sw" style="background:${pal[1]}"></span>${nServers} vLLM server${nServers > 1 ? 's' : ''} (≈ ${rss} GB each${m.dir === 'Qwen--Qwen3.8-27B' ? ', measured' : ', scaled from Qwen'})</span>
+          <span><span class="sw" style="background:var(--text-color);width:2px"></span>your --mem request</span>
+        </div>`);
+
+      // Checks
+      const out = [];
+      if (s.nodes < q.minN || s.nodes > q.maxN) out.push(['bad', `${q.label} takes ${q.minN === 1 ? 'at most ' + q.maxN : q.minN + ' to ' + q.maxN} nodes; you asked for ${s.nodes}. Slurm will reject the job.`]);
+      if (s.hours > q.maxH) out.push(['bad', `${q.label} allows at most ${q.maxH < 1 ? '30 minutes' : q.maxH + ' hours'}.`]);
+      if (s.qos === 'bprod' && s.gpus !== 4) out.push(['bad', 'boost_qos_bprod is for full nodes: ask for 4 GPUs per node.']);
+      if (m.tp > s.gpus) out.push(['bad', `${m.id} needs ${m.tp} GPUs per server.`]);
+      if (s.mem < need) out.push(['bad', `--mem=${s.mem}G is below the ~${need} GB the venv and the servers occupy. The job will be killed for running out of memory while loading the weights.`]);
+      else if (s.mem < need * 1.4) out.push(['warn', `Tight: ${s.mem} GB leaves little headroom above ~${need} GB. ${recommended} GB or more is safer.`]);
+      else out.push(['ok', `Memory is fine: ${s.mem} GB covers the venv in /dev/shm and ${nServers} server${nServers > 1 ? 's' : ''} with room to spare.`]);
+      if (s.qos === 'normal' && s.hours > 4 && s.nodes <= 1) out.push(['warn', 'Long single-node jobs in the normal QoS can queue for days. Several short debug jobs, or one big bprod job, often start sooner.']);
+      if (s.qos === 'dbg') out.push(['ok', 'Tip: sbatch --test-only shows the estimated start time in the debug QoS (it does not work for bprod).']);
+      checks.selectAll('li').data(out).join('li').attr('class', (d) => d[0]).text((d) => (d[0] === 'ok' ? '✓ ' : d[0] === 'warn' ? '! ' : '✕ ') + d[1]);
+
+      // Stats
+      const gpuH = s.nodes * s.gpus * s.hours;
+      const startH = s.nodes * s.gpus * m.start / 60;
+      const st = [
+        ['GPU-hours reserved', d3.format(',.1f')(gpuH)],
+        ['Servers in the job', d3.format(',')(s.nodes * nServers)],
+        ['GPU-hours spent starting up', d3.format(',.1f')(startH)],
+      ];
+      if (m.oldStart) st.push(['…with the old setup', d3.format(',.1f')(s.nodes * s.gpus * m.oldStart / 60)]);
+      stats.selectAll('div.stat').data(st).join((en) => { const g = en.append('div').attr('class', 'stat'); g.append('div').attr('class', 'k'); g.append('div').attr('class', 'v'); return g; })
+        .call((g) => g.select('.k').text((d) => d[0])).call((g) => g.select('.v').text((d) => d[1]));
+
+      // Scripts
+      const multi = s.nodes > 1;
+      if (!multi) {
+        scripts = { job: `${header(q, 1, cpus)}\n\nset -uo pipefail\n${nodeBody(m, nServers)}\n` };
+        if (s.tab === 'node') s.tab = 'job';
+      } else {
+        scripts = {
+          job: `${header(q, s.nodes, cpus)}\n\n# One copy of node.sh per node; each unpacks the venv once and starts its own servers.\nsrun --nodes=${s.nodes} --ntasks-per-node=1 --kill-on-bad-exit=0 bash node.sh\n`,
+          node: `#!/bin/bash\n# node.sh: runs once on every node of the job (started by srun)\nset -uo pipefail\n${nodeBody(m, nServers)}\n`,
+        };
+      }
+      tabBtns.job.text(multi ? 'job.slurm' : 'serve.slurm').classed('on', s.tab === 'job');
+      tabBtns.node.style('display', multi ? null : 'none').text('node.sh').classed('on', s.tab === 'node');
+      pre.text(scripts[s.tab]);
+      submit.html(`Submit from a login node with <code>sbatch ${multi ? 'job.slurm' : 'serve.slurm'}</code>, after replacing <code>&lt;YOUR_PROJECT&gt;</code>. The runtime is expected in <code>$FAST/vllm-runtime</code>, as built by the scripts above.`);
+    };
+  });
+</script>
+</div></div><figcaption class="html-embed__desc" style="text-align:left">Queue limits come from CINECA's Leonardo guide. Model sizes and start-up times were measured with this setup in November 2026; memory per server is measured for Qwen3.8-27B and scaled by weight size for the others. Nothing leaves your browser.</figcaption></figure>
+<p>The memory figures assume the 11 GB venv plus about 45 GB of process memory for each Qwen3.8-27B server, which is what I measured. For the other models the builder scales that figure by the size of the weights, so treat it as an estimate. The start-up times are measured: about 3 minutes for the models that fit on one GPU and about 4.6 minutes for the ones on two. On a multi-node job, <code>srun</code> starts one copy of <code>node.sh</code> on each node, and each node unpacks its own copy of the venv. In an 8-node job, the largest I have run with this setup, all eight nodes unpacked at the same time in 6 or 7 seconds each.</p>
+<h2 id="using-a-coding-agent">Using a coding agent<a class="h-anchor" aria-label="Link to this section" href="#using-a-coding-agent"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h2>
+<p>If you work with a coding agent such as Claude Code or Codex, it can write these job scripts, submit them over SSH and read the logs for you. Without context, though, it will usually set things up the common way, with the venv on Lustre and <code>pip install vllm</code> (CUDA 13 build included), and it may install packages on a login node or submit a large job just to try something.</p>
+<p>What works for me is a short instruction file in the repository, plus a note in <code>CLAUDE.md</code> or <code>AGENTS.md</code> telling the agent to read it before touching anything that runs on Leonardo. Mine is two lines, roughly:</p>
+<div class="code-card"><button class="code-copy button--ghost" type="button" aria-label="Copy code"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"></path></svg></button><pre class="astro-code astro-code-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e;overflow-x:auto" tabindex="0" data-language="markdown"><code><span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> Before writing or changing any Leonardo job that runs vLLM, read</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  VLLM_LEONARDO_AGENTS.md and start new job scripts from serve_vllm.slurm.</span></span>
+<span class="line"><span style="--shiki-light:#E36209;--shiki-dark:#FFAB70">-</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> Charge jobs to --account=&lt;PROJECT&gt;. Ask me before spending GPU hours.</span></span>
+<span class="line"></span></code></pre></div>
+<p>I would keep the second line in any case, since GPU hours come out of the project’s budget and the agent should not decide alone to spend them.</p>
+<p><a href="files/VLLM_LEONARDO_AGENTS.md"><code>VLLM_LEONARDO_AGENTS.md</code></a> is a cleaned-up version of the file I use. It is written for an agent rather than a person, so it is shorter and more direct than this post.</p>
+<details class="accordion" data-astro-cid-oqjbs5yv> <summary class="accordion__summary" data-astro-cid-oqjbs5yv> <span class="accordion__title" data-astro-cid-oqjbs5yv>What the agent file contains</span> <svg class="accordion__chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" data-astro-cid-oqjbs5yv> <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-astro-cid-oqjbs5yv></path> </svg> </summary> <div class="accordion__content-wrapper" data-astro-cid-oqjbs5yv> <div class="accordion__content" data-astro-cid-oqjbs5yv> <p>It starts with the things the agent has to ask about first: any GPU job (saying which partition, how many nodes and how many GPU-hours), deleting anything on shared project storage, and which account to charge. Then come the rules: nothing heavy on login nodes, no unpacked venvs on Lustre, a per-job folder in <code>/dev/shm</code> that a trap deletes, enough <code>--mem</code>, servers on <code>127.0.0.1</code> only, no tokens in scripts, a quota check before staging models, no <code>touch</code> to keep files on <code>$SCRATCH</code> alive, and jobs that end when the work is done.</p><p>The rest is reference: the <code>$FAST/vllm-runtime</code> layout, the three scripts, the Booster queues, the numbers to expect, and the mistakes that cost me time (a <code>grep</code> that ends the job under <code>set -e</code>, launcher scripts with old paths, the CUDA 13 build, the compile cache tied to the model path, and the 10 GB of local space on serial nodes).</p> </div> </div> </details>  
+<p>The expected numbers are in the file for a practical reason: an agent that knows a healthy start-up takes about 5 minutes, and that the first log line should appear within half a minute, can tell a broken environment from a slow model and cancel a bad job long before it hits the time limit.</p>
+<h3 id="acknowledgements">Acknowledgements<a class="h-anchor" aria-label="Link to this section" href="#acknowledgements"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9"></path><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l.9-.9"></path></svg></a></h3>
+<p>I acknowledge CINECA for the availability of high-performance computing resources and support on Leonardo.</p> </main> </section> <footer class="footer"> <div class="footer-inner"> <section class="citation-block"> <p class="footer-heading" role="heading" aria-level="2">Citation</p> <p>For attribution in academic contexts, please cite this work as</p> <pre class="citation short">Michele Ciletti (2026). &quot;Fast vLLM servers on Leonardo&quot;. Blog post. https://mikcil.github.io/post/vllm-leonardo/</pre> <p>BibTeX citation</p> <pre class="citation long">@misc{ciletti2026_fast_vllm_servers_on_leonardo,
+  title={Fast vLLM servers on Leonardo},
+  author={Michele Ciletti},
+  year={2026},
+  howpublished={Blog post},
+  url={https://mikcil.github.io/post/vllm-leonardo/}
+}</pre> </section>  <section class="reuse-block"> <p class="footer-heading" role="heading" aria-level="2">Reuse</p> <p>Text and figures are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; the scripts can be reused freely. Timings come from jobs run on Leonardo (CINECA). Built with the <a href="https://huggingface.co/spaces/tfrere/research-article-template" target="_blank" rel="noopener noreferrer">Research Article Template</a>.
+</p> </section> <section class="references-block">  </section> </div> </footer> <script>
+  (() => {
+    const getFooter = () =>
+      document.currentScript?.closest("footer") ||
+      document.querySelector("footer.footer");
+    const footer = getFooter();
+    if (!footer) return;
+    const target = footer.querySelector(".references-block");
+    if (!target) return;
+
+    const contentRoot =
+      document.querySelector("section.content-grid main") ||
+      document.querySelector("main") ||
+      document.body;
+
+    const ensureHeading = (text) => {
+      const exists = Array.from(target.children).some(
+        (c) =>
+          c.classList.contains("footer-heading") &&
+          c.textContent.trim().toLowerCase() === text.toLowerCase(),
+      );
+      if (!exists) {
+        const h = document.createElement("p");
+        h.className = "footer-heading";
+        h.setAttribute("role", "heading");
+        h.setAttribute("aria-level", "2");
+        h.textContent = text;
+        target.appendChild(h);
+      }
+    };
+
+    const moveIntoFooter = (element, headingText) => {
+      if (!element) return false;
+
+      // Remove an eventual heading already included inside the block (avoid duplicates)
+      const firstHeading = element.querySelector(
+        ":scope > h1, :scope > h2, :scope > h3, :scope > .footer-heading",
+      );
+      if (firstHeading) {
+        const txt = (firstHeading.textContent || "").trim().toLowerCase();
+        const targetTxt = headingText.trim().toLowerCase();
+        if (
+          txt === targetTxt ||
+          txt.includes("reference") ||
+          txt.includes("bibliograph")
+        ) {
+          firstHeading.remove();
+        }
+      }
+
+      // Move footnote backref links inside paragraphs BEFORE moving element
+      if (element.classList && element.classList.contains("footnotes")) {
+        const footnoteItems = element.querySelectorAll("li");
+        footnoteItems.forEach((item) => {
+          const backrefContainer = item.querySelector("small.backrefs");
+          const lastP = item.querySelector("p:last-of-type");
+          if (backrefContainer && lastP && !lastP.contains(backrefContainer)) {
+            lastP.appendChild(document.createTextNode(" "));
+            lastP.appendChild(backrefContainer);
+          }
+        });
+      }
+
+      ensureHeading(headingText);
+
+      // Move element directly - this preserves KaTeX DOM structure and inline styles
+      // KaTeX is already rendered at build-time, so we just need to preserve the HTML
+      target.appendChild(element);
+
+      return true;
+    };
+    const run = () => {
+      // Prevent multiple runs
+      if (footer.dataset.processed === "true") return false;
+
+      const findAllOutsideFooter = (selectors) => {
+        // Find ALL matching elements outside the footer (not just the first)
+        const results = [];
+        const searchRoots = [contentRoot, document.body].filter(Boolean);
+
+        for (const root of searchRoots) {
+          for (const sel of selectors) {
+            const elements = root.querySelectorAll(sel);
+            elements.forEach((el) => {
+              if (el && !footer.contains(el) && !results.includes(el)) {
+                results.push(el);
+              }
+            });
+          }
+        }
+        return results;
+      };
+
+      const findFirstOutsideFooter = (selectors) => {
+        const all = findAllOutsideFooter(selectors);
+        return all.length > 0 ? all[0] : null;
+      };
+
+      // Move ALL references from content to footer (handles duplicate bibliography issue)
+      const allRefsEls = findAllOutsideFooter([
+        "#bibliography-references-list",
+        "[data-bibliography-block]",
+        "#references",
+        "#refs",
+        ".references:not(ol.references)", // Avoid selecting normalized <ol> inside the container
+        ".bibliography",
+      ]);
+
+      // Try multiple selectors for footnotes
+      const footnotesEl = findFirstOutsideFooter([
+        "[data-built-footnotes]",
+        ".footnotes",
+        "section.footnotes",
+        "div.footnotes",
+      ]);
+
+      // Move all reference blocks found outside the footer
+      let movedRefs = false;
+      allRefsEls.forEach((el) => {
+        if (moveIntoFooter(el, "References")) {
+          movedRefs = true;
+        }
+      });
+
+      const movedNotes = moveIntoFooter(footnotesEl, "Footnotes");
+
+      if (movedRefs || movedNotes) {
+        footer.dataset.processed = "true";
+      }
+
+      return movedRefs || movedNotes;
+    };
+
+    // Try multiple times to catch footnotes at different stages
+    const attemptMove = () => {
+      run();
+    };
+
+    // Try immediately
+    attemptMove();
+
+    // Try on DOMContentLoaded
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", attemptMove, {
+        once: true,
+      });
+    }
+
+    // Try on window load
+    window.addEventListener(
+      "load",
+      () => {
+        setTimeout(attemptMove, 100);
+      },
+      { once: true },
+    );
+
+    // Final attempt after a short delay
+    setTimeout(attemptMove, 300);
+
+    // Resize on window changes (e.g., fonts, layout)
+    // No textarea auto-resize needed for <pre> blocks
+  })();
+</script> <div class="page-end"> <aside class="author-card" aria-label="Author"> <img class="author-card__avatar" src="/post/vllm-leonardo/site/avatar.jpg" width="96" height="96" alt="Michele Ciletti" loading="lazy"> <div class="author-card__body"> <div class="author-card__label">Author</div> <div class="author-card__name"> <a href="https://mikcil.github.io/">Michele Ciletti</a> <span class="author-card__pronouns">(he/him)</span> </div> <div class="author-card__role">PhD Student</div> <div class="author-card__links"> <a href="mailto:ciletti@diag.uniroma1.it" aria-label="E-mail Me" title="E-mail Me"> <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M16.5 12a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zm0 0c0 1.657 1.007 3 2.25 3S21 13.657 21 12a9 9 0 10-2.636 6.364M16.5 12V8.25"/></svg> </a><a href="https://x.com/mik_cil" aria-label="X" title="X"> <svg viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="M389.2 48h70.6L305.6 224.2 487 464H345L233.7 318.6 106.5 464H35.8L200.7 275.5 26.8 48H172.4L272.9 180.9 389.2 48zM364.4 421.8h39.1L151.1 88h-42L364.4 421.8z"/></svg> </a><a href="https://bsky.app/profile/mikcil.bsky.social" aria-label="Bluesky" title="Bluesky"> <svg viewBox="0 0 568 501" aria-hidden="true"><path fill="currentColor" d="M123.121 33.6637C188.241 82.5526 258.281 181.681 284 234.873c25.719-53.192 95.759-152.3204 160.879-201.2093C491.866-1.61183 568-28.9064 568 57.9464 568 75.2916 558.055 203.659 552.222 224.501c-20.275 72.453-94.155 90.933-159.875 79.748C507.222 323.8 536.444 388.56 473.333 453.32c-119.86 122.992-172.272-30.859-185.702-70.281C285.169 375.812 284.017 372.431 284 375.306 283.983 372.431 282.831 375.812 280.369 383.039c-13.43 39.422-65.842 193.273-185.7023 70.281C31.5556 388.56 60.7778 323.8 175.653 304.249 109.933 315.434 36.0535 296.954 15.7778 224.501 9.94525 203.659 0 75.2916 0 57.9464 0-28.9064 76.1345-1.61183 123.121 33.6637z"/></svg> </a><a href="https://mastodon.world/@mikcil" aria-label="Mastodon" title="Mastodon"> <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.268 5.313c-.35-2.578-2.617-4.61-5.304-5.004C17.51.242 15.792 0 11.813 0h-.03c-3.98 0-4.835.242-5.288.309C3.882.692 1.496 2.518.917 5.127.64 6.412.61 7.837.661 9.143c.074 1.874.088 3.745.26 5.611.118 1.24.325 2.47.62 3.68.55 2.237 2.777 4.098 4.96 4.857 2.336.792 4.849.923 7.256.38.265-.061.527-.132.786-.213.585-.184 1.27-.39 1.774-.753a.057.057 0 00.023-.043v-1.809a.052.052 0 00-.02-.041.053.053 0 00-.046-.01 20.282 20.282 0 01-4.709.545c-2.73 0-3.463-1.284-3.674-1.818a5.593 5.593 0 01-.319-1.433.053.053 0 01.066-.054c1.517.363 3.072.546 4.632.546.376 0 .75 0 1.125-.01 1.57-.044 3.224-.124 4.768-.422.038-.008.077-.015.11-.024 2.435-.464 4.753-1.92 4.989-5.604.008-.145.03-1.52.03-1.67.002-.512.167-3.63-.024-5.545zm-3.748 9.195h-2.561V8.29c0-1.309-.55-1.976-1.67-1.976-1.23 0-1.846.79-1.846 2.35v3.403h-2.546V8.663c0-1.56-.617-2.35-1.848-2.35-1.112 0-1.668.668-1.67 1.977v6.218H4.822V8.102c0-1.31.337-2.35 1.011-3.12.696-.77 1.608-1.164 2.74-1.164 1.311 0 2.302.5 2.962 1.498l.638 1.06.638-1.06c.66-.999 1.65-1.498 2.96-1.498 1.13 0 2.043.395 2.74 1.164.675.77 1.012 1.81 1.012 3.12z"/></svg> </a><a href="https://github.com/mikcil" aria-label="GitHub" title="GitHub"> <svg viewBox="3 3 18 18" aria-hidden="true"><path fill="currentColor" d="M12 3C7.0275 3 3 7.12937 3 12.2276c0 4.0833 2.57625 7.5321 6.15374 8.7548C9.60374 21.0631 9.77249 20.7863 9.77249 20.5441 9.77249 20.3249 9.76125 19.5982 9.76125 18.8254 7.5 19.2522 6.915 18.2602 6.735 17.7412 6.63375 17.4759 6.19499 16.6569 5.8125 16.4378 5.4975 16.2647 5.0475 15.838 5.80124 15.8264 6.51 15.8149 7.01625 16.4954 7.18499 16.7723 7.99499 18.1679 9.28875 17.7758 9.80625 17.5335 9.885 16.9337 10.1212 16.53 10.38 16.2993 8.3775 16.0687 6.285 15.2728 6.285 11.7432c0-1.0035.34875-1.834.92249-2.47994C7.1175 9.03257 6.8025 8.08674 7.2975 6.81794c0 0 .753749999999999-.24223 2.47499.94583.72001-.20762 1.48501-.31143 2.25001-.31143C12.7875 7.45234 13.5525 7.55615 14.2725 7.76377c1.7212-1.19959 2.475-.94583 2.475-.94583C17.2424 8.08674 16.9275 9.03257 16.8375 9.26326 17.4113 9.9092 17.76 10.7281 17.76 11.7432c0 3.5411-2.1037 4.3255-4.1063 4.5561C13.98 16.5877 14.2613 17.1414 14.2613 18.0065 14.2613 19.2407 14.25 20.2326 14.25 20.5441 14.25 20.7863 14.4188 21.0746 14.8688 20.9824 16.6554 20.364 18.2079 19.1866 19.3078 17.6162c1.0999-1.5705 1.6917-3.4551 1.6922-5.3886C21 7.12937 16.9725 3 12 3z"/></svg> </a><a href="https://www.linkedin.com/in/micheleciletti" aria-label="LinkedIn" title="LinkedIn"> <svg viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3zM135.4 416H69V202.2h66.5V416zm-33.2-243c-21.3 0-38.5-17.3-38.5-38.5S80.9 96 102.2 96c21.2 0 38.5 17.3 38.5 38.5 0 21.3-17.2 38.5-38.5 38.5zm282.1 243h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9V416z"/></svg> </a><a href="https://scholar.google.com/citations?user=_K9udnoAAAAJ&hl=en" aria-label="Google Scholar" title="Google Scholar"> <svg viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="M343.759 106.662V79.43L363.524 64h-213.89L20.476 176.274h85.656a82.339 82.339.0 00-.219 6.225c0 20.845 7.22 38.087 21.672 51.861 14.453 13.797 32.252 20.648 53.327 20.648 4.923.0 9.75-.368 14.438-1.024-2.907 6.5-4.374 12.523-4.374 18.142.0 9.875 4.499 20.43 13.467 31.642-39.234 2.670-68.061 9.732-86.437 21.163-10.531 6.5-19 14.704-25.39 24.531-6.391 9.9-9.578 20.515-9.578 31.962.0 9.648 2.062 18.336 6.219 26.062 4.156 7.726 9.578 14.07 16.312 18.984 6.718 4.968 14.469 9.101 23.219 12.469 8.734 3.344 17.406 5.718 26.061 7.062A167.052 167.052.0 00180.555 448c13.469.0 26.953-1.734 40.547-5.187 13.562-3.485 26.28-8.642 38.171-15.493 11.86-6.805 21.515-16.086 28.922-27.718 7.39-11.68 11.094-24.805 11.094-39.336.0-11.016-2.25-21.039-6.75-30.14-4.468-9.073-9.938-16.542-16.452-22.345-6.501-5.813-13-11.155-19.516-15.968-6.5-4.845-12-9.750-16.468-14.813-4.485-5.046-6.735-10.054-6.735-14.984.0-4.921 1.734-9.672 5.216-14.265 3.455-4.61 7.674-9.048 12.61-13.306 4.937-4.25 9.875-8.968 14.796-14.133 4.922-5.147 9.141-11.827 12.61-20.008 3.485-8.18 5.203-17.445 5.203-27.757.0-13.453-2.547-24.46-7.547-33.314-.594-1.022-1.218-1.803-1.875-3.022l56.907-46.672v17.119c-7.393.93-6.624 5.345-6.624 10.635V245.96c0 5.958 4.875 10.834 10.834 10.834h3.989c5.958.0 10.833-4.875 10.833-10.834V117.293c0-5.277.778-9.688-6.561-10.63zm-107.36 222.48c1.14.75 3.704 2.78 7.718 6.038 4.05 3.243 6.797 5.695 8.266 7.414a443.553 443.553.0 016.376 7.547c2.813 3.375 4.718 6.304 5.718 8.734 1 2.477 2.016 5.461 3.047 8.946a38.27 38.27.0 011.485 10.562c0 17.048-6.564 29.68-19.656 37.859-13.125 8.18-28.767 12.274-46.938 12.274-9.187.0-18.203-1.093-27.063-3.196-8.843-2.116-17.311-5.336-25.39-9.601-8.078-4.258-14.577-10.204-19.500-17.797-4.938-7.64-7.407-16.415-7.407-26.250.0-10.32 2.797-19.29 8.422-26.906 5.594-7.625 12.938-13.391 22.032-17.315 9.063-3.946 18.25-6.742 27.562-8.398a157.865 157.865.0 0128.438-2.555c4.47.0 7.936.25 10.405.696.455.219 3.032 2.07 7.735 5.563 4.704 3.462 7.625 5.595 8.75 6.384zm-3.359-100.579c-7.406 8.86-17.734 13.288-30.953 13.288-11.86.0-22.298-4.764-31.266-14.312-9-9.523-15.422-20.328-19.344-32.430-3.937-12.109-5.906-23.984-5.906-35.648.0-13.694 3.596-25.352 10.781-34.976 7.187-9.65 17.5-14.485 30.938-14.485 11.875.0 22.374 5.038 31.437 15.157 9.094 10.085 15.61 21.413 19.517 33.968 3.922 12.54 5.873 24.53 5.873 35.984.0 13.446-3.702 24.61-11.076 33.454z"/></svg> </a> </div> </div> </aside> </div> <footer class="site-footer"> <p>
+© 2026 Michele Ciletti. This work is licensed under
+<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a> </p> </footer>    </body> </html>
